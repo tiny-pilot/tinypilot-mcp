@@ -9,6 +9,7 @@ from tinypilot_mcp.errors import hid_disconnected, video_offline
 from tinypilot_mcp.server import (
     WORKFLOW_INSTRUCTIONS,
     _format_input_api_error,
+    _read_json,
     _register_tools,
     _tool_error,
     get_session,
@@ -101,8 +102,14 @@ def test_power_capability_registers_a_destructive_press(
     assert "tinypilot_press_remote_power" in by_name
     press = by_name["tinypilot_press_remote_power"]
     status = by_name["tinypilot_get_remote_power_status"]
+    select = by_name["tinypilot_select_device"]
     assert press.annotations.destructiveHint is True
+    assert press.annotations.openWorldHint is False
+    assert press.title == "Short power press"
     assert status.annotations.readOnlyHint is True
+    assert status.annotations.openWorldHint is False
+    assert select.annotations.destructiveHint is False
+    assert select.title == "Select TinyPilot"
     assert "only after the human has asked" in (press.description or "")
     assert "does not say whether the target computer is on" in (status.description or "")
     joined = WORKFLOW_INSTRUCTIONS + "\n" + "\n".join(
@@ -110,6 +117,21 @@ def test_power_capability_registers_a_destructive_press(
     )
     for banned in ("force-off", "delta_x", "mode=relative", "ai-agent-skills"):
         assert banned not in joined
+
+
+def test_read_json_returns_structured_body(sample_devices_json, monkeypatch) -> None:
+    monkeypatch.setenv("TINYPILOT_DEVICES", str(sample_devices_json))
+    import tinypilot_mcp.server as server
+
+    server._session = None
+    result = _read_json(
+        get_session(),
+        "tinypilot_get_version",
+        "lab-01",
+        lambda _client: {"version": "3.5.0"},
+    )
+    assert result.structuredContent == {"version": "3.5.0"}
+    assert "3.5.0" in result.content[0].text
 
 
 def test_power_result_tells_the_agent_not_to_press_again() -> None:

@@ -201,7 +201,14 @@ def _read_json(session: Session, tool: str, device_id: str | None, fn):
         tool=tool,
         success=True,
     )
-    return json.dumps(body)
+    return _tool_result(json.dumps(body), body)
+
+
+def _tool_result(text: str, data: dict) -> CallToolResult:
+    return CallToolResult(
+        content=[TextContent(type="text", text=text)],
+        structuredContent=data,
+    )
 
 
 def _tool_error(message: str) -> CallToolResult:
@@ -258,8 +265,8 @@ def _register_tools(session: Session, server: FastMCP | None = None) -> None:
             ]
         }
 
-    @target.tool(name="tinypilot_list_devices", annotations=READ_ONLY)
-    def tinypilot_list_devices() -> str:
+    @target.tool(name="tinypilot_list_devices", title="List TinyPilots", annotations=READ_ONLY)
+    def tinypilot_list_devices():
         """List configured devices from local config. Call before tinypilot_select_device."""
         lines = []
         active = session.active_device_id
@@ -275,11 +282,29 @@ def _register_tools(session: Session, server: FastMCP | None = None) -> None:
             tool="tinypilot_list_devices",
             success=True,
         )
-        return "\n".join(lines) if lines else "No devices configured."
+        text = "\n".join(lines) if lines else "No devices configured."
+        return _tool_result(
+            text,
+            {
+                "devices": [
+                    {
+                        "id": device.id,
+                        "label": device.label or device.id,
+                        "base_url": device.base_url,
+                        "active": device.id == active,
+                    }
+                    for device in session.config.devices
+                ]
+            },
+        )
 
     if "input" in caps:
 
-        @target.tool(name="tinypilot_select_device", annotations=SELECT)
+        @target.tool(
+            name="tinypilot_select_device",
+            title="Select TinyPilot",
+            annotations=SELECT,
+        )
         def tinypilot_select_device(input: SelectDeviceInput):
             """Set active device for subsequent calls. Required before any input tool."""
             try:
@@ -300,13 +325,22 @@ def _register_tools(session: Session, server: FastMCP | None = None) -> None:
                 tool="tinypilot_select_device",
                 success=True,
             )
-            return (
-                f"{message} Next: call tinypilot_capture_screenshot to observe the console."
+            return _tool_result(
+                f"{message} Next: call tinypilot_capture_screenshot to observe the console.",
+                {
+                    "id": device.id,
+                    "label": device.label or device.id,
+                    "base_url": device.base_url,
+                },
             )
 
     if "read" in caps:
 
-        @target.tool(name="tinypilot_get_stream_state", annotations=READ_ONLY)
+        @target.tool(
+            name="tinypilot_get_stream_state",
+            title="Video status",
+            annotations=READ_ONLY,
+        )
         def tinypilot_get_stream_state(input: DeviceOverride | None = None):
             """Online or offline, and width and height for mouse coordinates. Not a picture of the screen. After a power press, you may poll this for about 2 minutes. If it is still offline, tell the human. Do not press power again."""
             device_id = input.device_id if input else None
@@ -342,9 +376,22 @@ def _register_tools(session: Session, server: FastMCP | None = None) -> None:
                 tool="tinypilot_get_stream_state",
                 success=True,
             )
-            return message
+            return _tool_result(
+                message,
+                {
+                    "device_id": resolved_id,
+                    "online": state.online,
+                    "width": state.width,
+                    "height": state.height,
+                    "captured_fps": state.captured_fps,
+                },
+            )
 
-        @target.tool(name="tinypilot_capture_screenshot", annotations=READ_ONLY)
+        @target.tool(
+            name="tinypilot_capture_screenshot",
+            title="Screenshot",
+            annotations=READ_ONLY,
+        )
         def tinypilot_capture_screenshot(input: DeviceOverride | None = None):
             """JPEG of the target screen. This is the only way to read the UI. Call it before deciding where to click, and after paste, a keystroke, or a mouse button-up."""
             device_id = input.device_id if input else None
@@ -411,13 +458,17 @@ def _register_tools(session: Session, server: FastMCP | None = None) -> None:
                 {"type": "image", "data": encoded, "mimeType": content_type},
             ]
 
-        @target.tool(name="tinypilot_get_version", annotations=READ_ONLY)
+        @target.tool(name="tinypilot_get_version", title="Pro version", annotations=READ_ONLY)
         def tinypilot_get_version(input: DeviceOverride | None = None):
             """Pro version on the TinyPilot box, not the target screen."""
             device_id = input.device_id if input else None
             return _read_json(session, "tinypilot_get_version", device_id, lambda c: c.version())
 
-        @target.tool(name="tinypilot_get_network_status", annotations=READ_ONLY)
+        @target.tool(
+            name="tinypilot_get_network_status",
+            title="Network",
+            annotations=READ_ONLY,
+        )
         def tinypilot_get_network_status(input: DeviceOverride | None = None):
             """Network interfaces and addresses on the TinyPilot box, not the target screen."""
             device_id = input.device_id if input else None
@@ -425,7 +476,11 @@ def _register_tools(session: Session, server: FastMCP | None = None) -> None:
                 session, "tinypilot_get_network_status", device_id, lambda c: c.network_status()
             )
 
-        @target.tool(name="tinypilot_get_video_settings", annotations=READ_ONLY)
+        @target.tool(
+            name="tinypilot_get_video_settings",
+            title="Video settings",
+            annotations=READ_ONLY,
+        )
         def tinypilot_get_video_settings(input: DeviceOverride | None = None):
             """Saved video settings on the TinyPilot box. This does not change them and it does not show the target screen."""
             device_id = input.device_id if input else None
@@ -436,7 +491,11 @@ def _register_tools(session: Session, server: FastMCP | None = None) -> None:
                 lambda c: c.video_settings(),
             )
 
-        @target.tool(name="tinypilot_get_latest_release", annotations=READ_ONLY)
+        @target.tool(
+            name="tinypilot_get_latest_release",
+            title="Latest release",
+            annotations=READ_ONLY,
+        )
         def tinypilot_get_latest_release(input: DeviceOverride | None = None):
             """Latest Pro release the TinyPilot box knows about. This does not show the target screen."""
             device_id = input.device_id if input else None
@@ -444,7 +503,11 @@ def _register_tools(session: Session, server: FastMCP | None = None) -> None:
                 session, "tinypilot_get_latest_release", device_id, lambda c: c.latest_release()
             )
 
-        @target.tool(name="tinypilot_get_update_status", annotations=READ_ONLY)
+        @target.tool(
+            name="tinypilot_get_update_status",
+            title="Update status",
+            annotations=READ_ONLY,
+        )
         def tinypilot_get_update_status(input: DeviceOverride | None = None):
             """Update status of the TinyPilot box. This does not start an update and it does not show the target screen."""
             device_id = input.device_id if input else None
@@ -452,7 +515,11 @@ def _register_tools(session: Session, server: FastMCP | None = None) -> None:
                 session, "tinypilot_get_update_status", device_id, lambda c: c.update_status()
             )
 
-        @target.tool(name="tinypilot_get_remote_power_status", annotations=READ_ONLY)
+        @target.tool(
+            name="tinypilot_get_remote_power_status",
+            title="Power switch",
+            annotations=READ_ONLY,
+        )
         def tinypilot_get_remote_power_status(input: DeviceOverride | None = None):
             """Whether one power relay is connected to this TinyPilot. available=true means a switch is attached. It does not say whether the target computer is on. This does not press the button."""
             device_id = input.device_id if input else None
@@ -463,7 +530,7 @@ def _register_tools(session: Session, server: FastMCP | None = None) -> None:
                 lambda c: c.remote_power_status(),
             )
 
-        @target.tool(name="tinypilot_lan_monitor", annotations=READ_ONLY)
+        @target.tool(name="tinypilot_lan_monitor", title="LAN monitor", annotations=READ_ONLY)
         def tinypilot_lan_monitor(input: LanMonitorInput):
             """LAN monitor on the TinyPilot box, not the target screen. view is status, interfaces, devices, device, or events. lan_device_id comes from the devices view. monitored=false returns every discovered device. monitored=true returns only monitored devices. since is an ISO-8601 timestamp."""
             return _read_json(
@@ -481,7 +548,7 @@ def _register_tools(session: Session, server: FastMCP | None = None) -> None:
 
     if "input" in caps:
 
-        @target.tool(name="tinypilot_paste_text", annotations=WRITE)
+        @target.tool(name="tinypilot_paste_text", title="Paste text", annotations=WRITE)
         def tinypilot_paste_text(input: PasteInput):
             """Type text through the keyboard. language is the target keyboard layout (en-US, en-GB, or de-DE), not the language of the words. A newline in the text presses Enter. The call blocks for about 0.1 seconds per character plus paste_wait_buffer_ms. Keep one paste under 400 characters so it returns before the agent times out. If it times out, do not paste the same text again."""
             resolved_id: str | None = None
@@ -524,7 +591,7 @@ def _register_tools(session: Session, server: FastMCP | None = None) -> None:
                 f"Pasted {len(input.text)} characters to {resolved_id}. {VERIFY_NEXT}"
             )
 
-        @target.tool(name="tinypilot_send_keystroke", annotations=WRITE)
+        @target.tool(name="tinypilot_send_keystroke", title="Send key", annotations=WRITE)
         def tinypilot_send_keystroke(input: KeystrokeInput):
             """One key. code is a KeyboardEvent code such as KeyA, Digit1, Enter, F11, or ArrowDown. Modifiers are the boolean fields. Ctrl+Alt+Delete is code Delete with ctrlLeft and altLeft. Do not send the letter itself or a chord like ctrl+c."""
             payload = input.model_dump(exclude={"device_id"}, exclude_none=True)
@@ -561,7 +628,7 @@ def _register_tools(session: Session, server: FastMCP | None = None) -> None:
             )
             return f"Keystroke sent to {resolved_id}. {VERIFY_NEXT}"
 
-        @target.tool(name="tinypilot_mouse_event", annotations=WRITE)
+        @target.tool(name="tinypilot_mouse_event", title="Move mouse", annotations=WRITE)
         def tinypilot_mouse_event(input: MouseInput):
             """Absolute mouse only. Prefer relativeX and relativeY as fractions of the screenshot you see, from 0.0 to 1.0. pixel_x and pixel_y are stream pixels from tinypilot_get_stream_state, not pixels measured on a resized image. A click is buttons=1 then buttons=0 at the same point, with no screenshot between them. Right click is buttons=2."""
             resolved_id: str | None = None
@@ -611,7 +678,11 @@ def _register_tools(session: Session, server: FastMCP | None = None) -> None:
 
     if "power" in caps:
 
-        @target.tool(name="tinypilot_press_remote_power", annotations=WRITE)
+        @target.tool(
+            name="tinypilot_press_remote_power",
+            title="Short power press",
+            annotations=WRITE,
+        )
         def tinypilot_press_remote_power(input: DeviceOverride | None = None):
             """Send one short press, then poll video for up to 15 seconds. Call this only after the human has asked to power this target on or off. On a running target this asks the operating system to shut down. On a target that is off, this turns it on. Do not call it because video is offline or a screenshot is black. Do not call it again when it returns."""
             device_id = input.device_id if input else None
@@ -645,7 +716,11 @@ def _register_tools(session: Session, server: FastMCP | None = None) -> None:
                 tool="tinypilot_press_remote_power",
                 success=True,
             )
-            return power_result(client.device_id, online, seconds)
+            text = power_result(client.device_id, online, seconds)
+            return _tool_result(
+                text,
+                {"device_id": client.device_id, "online": online, "seconds": seconds},
+            )
 
 
 def run() -> None:

@@ -43,6 +43,17 @@ def test_screenshot_offline_204(httpx_mock: HTTPXMock, device, defaults):
         client.capture_screenshot()
 
 
+def test_403_is_not_an_api_key_error(httpx_mock: HTTPXMock, device, defaults):
+    httpx_mock.add_response(
+        url="http://127.0.0.1:48000/api/v1/screenshot",
+        status_code=403,
+        text="not allowed",
+    )
+    with pytest.raises(TinyPilotApiError, match="403") as exc:
+        TinyPilotClient(device, defaults).capture_screenshot()
+    assert "API key" not in str(exc.value)
+
+
 def test_401_raises_api_key_error(httpx_mock: HTTPXMock, device, defaults):
     httpx_mock.add_response(
         url="http://127.0.0.1:48000/api/v1/screenshot", status_code=401
@@ -92,6 +103,16 @@ def test_mouse_sends_absolute_mode(httpx_mock: HTTPXMock, device, defaults):
     body = json.loads(httpx_mock.get_request().content)
     assert body["mode"] == "ABSOLUTE"
     assert body["relativeX"] == 0.5
+
+
+def test_press_sends_one_short_press(httpx_mock: HTTPXMock, device, defaults):
+    httpx_mock.add_response(
+        url="http://127.0.0.1:48000/api/remotePowerSwitch/press",
+        status_code=200,
+    )
+    TinyPilotClient(device, defaults).press_remote_power()
+    body = json.loads(httpx_mock.get_request().content)
+    assert body == {"press": "power"}
 
 
 def test_power_404_does_not_ask_for_stream_state(httpx_mock: HTTPXMock, device, defaults):

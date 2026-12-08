@@ -149,7 +149,7 @@ All tools use the `tinypilot_` prefix. Input tools accept optional `device_id`; 
 | `tinypilot_lan_monitor` | read | LAN monitor. `view` is `status`, `interfaces`, `devices`, `device`, or `events` |
 | `tinypilot_press_remote_power` | power | One short press, then a poll of up to 15 seconds. Off unless `devices.json` lists `power` |
 
-`tinypilot_get_stream_state` uses the unofficial uStreamer `GET /state` endpoint. Use it for **online status and resolution** (e.g. converting `pixel_x`/`pixel_y` for mouse events). Use **`tinypilot_capture_screenshot`** whenever you need to read the UI, find click targets, or verify an action worked — stream state does not show screen content.
+`tinypilot_get_stream_state` reports whether video is online and the pixel size for mouse coordinates. Use **`tinypilot_capture_screenshot`** to read the screen. Stream state is not a picture.
 
 For mouse clicks, prefer `relativeX` and `relativeY` as fractions of the screenshot you are looking at. Use `pixel_x` and `pixel_y` only for positions already known in stream pixels. A click is `buttons=1` then `buttons=0` at the same point. Mouse is absolute only.
 

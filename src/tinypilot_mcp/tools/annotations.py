@@ -1,18 +1,19 @@
+# openWorldHint is false: each call stays on a TinyPilot named in the devices file.
 READ_ONLY = {
     "readOnlyHint": True,
     "destructiveHint": False,
     "idempotentHint": True,
-    "openWorldHint": True,
+    "openWorldHint": False,
 }
 WRITE = {
     "readOnlyHint": False,
     "destructiveHint": True,
     "idempotentHint": False,
-    "openWorldHint": True,
+    "openWorldHint": False,
 }
 SELECT = {
     "readOnlyHint": False,
-    "destructiveHint": True,
+    "destructiveHint": False,
     "idempotentHint": True,
     "openWorldHint": False,
 }
