@@ -126,21 +126,17 @@ def test_power_500_does_not_mention_usb(httpx_mock: HTTPXMock, device, defaults)
     assert "USB cable" not in str(exc.value)
 
 
-def test_power_timeout_does_not_mention_usb(device, defaults, monkeypatch):
-    def explode(*_args, **_kwargs):
-        from tinypilot_sdk.errors import DeviceUnreachable
+def test_power_timeout_does_not_mention_usb(httpx_mock: HTTPXMock, device, defaults):
+    import httpx
 
-        raise DeviceUnreachable("timed out")
-
-    client = TinyPilotClient(device, defaults)
-    monkeypatch.setattr(client._sdk, "press_remote_power", explode)
+    httpx_mock.add_exception(httpx.ConnectTimeout("timed out"))
     with pytest.raises(TinyPilotApiError, match="may have been sent") as exc:
-        client.press_remote_power()
+        TinyPilotClient(device, defaults).press_remote_power()
     assert "USB cable" not in str(exc.value)
 
 
 def test_poll_stops_early_when_online(device, defaults, monkeypatch):
-    from tinypilot_sdk import StreamState
+    from tinypilot_mcp.client import StreamState
 
     monkeypatch.setattr("tinypilot_mcp.client._sleep", lambda _seconds: None)
     client = TinyPilotClient(device, defaults)

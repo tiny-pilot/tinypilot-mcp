@@ -39,7 +39,7 @@ logs to **stderr** only (stdio MCP transport).
 ### Migrating from 0.1.x
 
 1. Upgrade the device to TinyPilot Pro **3.5.0+** and create an API key.
-2. `pip install -U tinypilot-mcp` (1.0.0+). This release calls the `tinypilot-sdk` package.
+2. `pip install -U tinypilot-mcp` (1.0.0+).
 3. Add `"api_key": "..."` to every device in `devices.json`.
 4. Restart the MCP server / host.
 
@@ -179,7 +179,7 @@ Set `defaults.capabilities` in `devices.json` to limit which tools are registere
 | `input` | `tinypilot_select_device`, `tinypilot_paste_text`, `tinypilot_send_keystroke`, `tinypilot_mouse_event` |
 | `power` | `tinypilot_press_remote_power` |
 
-Default: `["read", "input"]`. `power` is off unless you add it, and it requires `read` in the same list. That setting covers every TinyPilot in the file. The press is a short press only. It does not check for a switch first: if none is connected, the device returns an error and the 15-second poll does not run. Use `["read"]` for read-only diagnostics. Video changes, firmware updates, and holding the power button stay in `tinypilot-sdk`. They are not tools.
+Default: `["read", "input"]`. `power` is off unless you add it, and it requires `read` in the same list. That setting covers every TinyPilot in the file. The press is a short press only. It does not check for a switch first: if none is connected, the device returns an error and the 15-second poll does not run. Use `["read"]` for read-only diagnostics. This server does not change video settings, start a firmware update, or hold the power button.
 
 ## Workflow skill
 
@@ -202,11 +202,8 @@ git clone https://github.com/tiny-pilot/tinypilot-mcp.git
 cd tinypilot-mcp
 python3 -m venv venv
 source venv/bin/activate
-pip install -e ../tinypilot-sdk
 pip install -e ".[dev]"
 pytest -v
-
-`tinypilot-sdk` is not on PyPI yet. The `../tinypilot-sdk` path is the sibling checkout. Once that package is published, `pip install -e ".[dev]"` is enough.
 ```
 
 Published on [PyPI](https://pypi.org/project/tinypilot-mcp/) as `tinypilot-mcp`.

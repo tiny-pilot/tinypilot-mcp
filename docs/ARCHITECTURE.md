@@ -39,9 +39,9 @@ There is **no central TinyPilot fleet API**. Multiple devices = multiple URLs + 
 | Module | Responsibility |
 |--------|----------------|
 | `config.py` | Load/validate `devices.json`; required `api_key` per device; capability flags |
-| `client.py` | Fleet wrapper around `tinypilot-sdk`. HTTP stays in the SDK |
+| `client.py` | Talks to one TinyPilot's API for the tools this server exposes |
 | `coords.py` | Pixel ↔ relative coordinate conversion for tool replies |
-| `session.py` | Active device, resolve `device_id`. Paste wait is inside the SDK |
+| `session.py` | Active device, resolve `device_id`. Paste wait is inside the client |
 | `errors.py` | Agent-facing error message strings |
 | `action_log.py` | Append-only JSONL audit hook (no paste content, no API keys) |
 | `server.py` | FastMCP registration, instructions, tool handlers |
@@ -74,14 +74,14 @@ Tools not in configured capabilities are **not registered**.
 - CMDB, ITSM, runbooks, admin API
 - Host-specific code
 - Pre-3.5.0 devices
-- Changing video settings or starting a firmware update (SDK methods, not tools)
+- Changing video settings, starting a firmware update, or holding the power button
 
 **Linked separately:** tinypilot-ai-agent-skills (workflow; not bundled)
 
 ## Dependencies
 
 - `mcp` — protocol server (FastMCP; `mcp<2`)
-- `tinypilot-sdk` — HTTP client for one device (`tinypilot-sdk>=1.0,<2`)
+- `httpx` — device API calls (`httpx>=0.28,<1`)
 - `pydantic` — config + tool input models
 
 No ORM, no web framework, no CLI beyond `tinypilot-mcp` entry point.

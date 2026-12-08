@@ -8,10 +8,14 @@ from typing import Literal
 from mcp.server.fastmcp import FastMCP
 from mcp.types import CallToolResult, TextContent
 from pydantic import BaseModel, Field
-from tinypilot_sdk import StreamState
 
 from tinypilot_mcp.action_log import log_action
-from tinypilot_mcp.client import TinyPilotApiError, TinyPilotClient, TinyPilotOfflineError
+from tinypilot_mcp.client import (
+    StreamState,
+    TinyPilotApiError,
+    TinyPilotClient,
+    TinyPilotOfflineError,
+)
 from tinypilot_mcp.config import load_config
 from tinypilot_mcp.coords import format_coord_summary, pixel_to_relative
 from tinypilot_mcp.errors import hid_disconnected, video_offline

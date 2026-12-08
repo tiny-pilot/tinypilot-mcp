@@ -34,5 +34,5 @@ class Session:
     def paste_and_wait(
         self, text: str, *, device_id: str | None = None, language: str = "en-US"
     ) -> None:
-        # The SDK paste() waits. A second sleep here would double that wait.
+        # paste() waits. A second sleep here would double that wait.
         self.client(device_id).paste(text, language=language)

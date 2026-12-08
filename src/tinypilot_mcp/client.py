@@ -1,12 +1,17 @@
 from __future__ import annotations
 
 import time
+import urllib.parse
+from dataclasses import dataclass
 
-from tinypilot_sdk import Client, StreamState
-from tinypilot_sdk.errors import AuthError, DeviceUnreachable, TinyPilotError, VideoOffline
+import httpx
 
 from tinypilot_mcp.config import DefaultsConfig, DeviceConfig
 from tinypilot_mcp.errors import invalid_api_key
+
+_LANGUAGES = ("en-US", "en-GB", "de-DE")
+POWER_WAIT_SECONDS = 15
+POWER_POLL_SECONDS = 2
 
 
 class TinyPilotApiError(Exception):
@@ -17,8 +22,27 @@ class TinyPilotOfflineError(TinyPilotApiError):
     pass
 
 
-POWER_WAIT_SECONDS = 15
-POWER_POLL_SECONDS = 2
+class _DeviceError(Exception):
+    def __init__(self, message: str, *, status_code: int | None = None) -> None:
+        super().__init__(message)
+        self.message = message
+        self.status_code = status_code
+
+
+class _AuthError(_DeviceError):
+    pass
+
+
+class _Unreachable(_DeviceError):
+    pass
+
+
+@dataclass(frozen=True)
+class StreamState:
+    online: bool
+    width: int
+    height: int
+    captured_fps: int | None = None
 
 
 def _sleep(seconds: float) -> None:
@@ -26,98 +50,122 @@ def _sleep(seconds: float) -> None:
 
 
 class TinyPilotClient:
-    """Fleet wrapper. HTTP lives in tinypilot-sdk."""
+    """One device in the local devices file. Talks to that TinyPilot directly."""
 
     def __init__(self, device: DeviceConfig, defaults: DefaultsConfig) -> None:
+        if not device.api_key:
+            raise ValueError("api_key is required")
+        if not device.base_url:
+            raise ValueError("base_url is required")
         self._device = device
-        verify = (
+        self._base_url = device.base_url.rstrip("/")
+        self._verify = (
             device.verify_ssl if device.verify_ssl is not None else defaults.verify_ssl
         )
-        timeout = (
+        self._timeout = (
             device.timeout_seconds
             if device.timeout_seconds is not None
             else defaults.timeout_seconds
         )
-        self._sdk = Client(
-            device.base_url,
-            device.api_key,
-            verify=verify,
-            timeout=timeout,
-            paste_buffer_ms=defaults.paste_wait_buffer_ms,
-        )
+        self._paste_buffer_ms = defaults.paste_wait_buffer_ms
 
     @property
     def device_id(self) -> str:
         return self._device.id
 
     def get_stream_state(self) -> StreamState:
-        return self._call("Stream state", self._sdk.stream_state)
+        return self._call("Stream state", self._stream_state)
 
     def capture_screenshot(self) -> tuple[bytes, str]:
         try:
-            data = self._sdk.screenshot()
-        except VideoOffline as exc:
-            raise TinyPilotOfflineError("video offline") from exc
-        except TinyPilotError as exc:
+            response = self._send("GET", "/api/v1/screenshot")
+        except _DeviceError as exc:
             raise self._fail("Screenshot", exc) from exc
-        return data, "image/jpeg"
+        if response.status_code == 204:
+            raise TinyPilotOfflineError("video offline")
+        return response.content, "image/jpeg"
 
     def send_keystroke(self, payload: dict) -> None:
         self._call(
             "Keystroke",
-            self._sdk.keystroke,
-            payload["code"],
-            ctrl_left=bool(payload.get("ctrlLeft")),
-            ctrl_right=bool(payload.get("ctrlRight")),
-            alt_left=bool(payload.get("altLeft")),
-            alt_right=bool(payload.get("altRight")),
-            shift_left=bool(payload.get("shiftLeft")),
-            shift_right=bool(payload.get("shiftRight")),
-            meta_left=bool(payload.get("metaLeft")),
-            meta_right=bool(payload.get("metaRight")),
+            self._send,
+            "POST",
+            "/api/v1/keystroke",
+            json={
+                "code": payload["code"],
+                "ctrlLeft": bool(payload.get("ctrlLeft")),
+                "ctrlRight": bool(payload.get("ctrlRight")),
+                "altLeft": bool(payload.get("altLeft")),
+                "altRight": bool(payload.get("altRight")),
+                "shiftLeft": bool(payload.get("shiftLeft")),
+                "shiftRight": bool(payload.get("shiftRight")),
+                "metaLeft": bool(payload.get("metaLeft")),
+                "metaRight": bool(payload.get("metaRight")),
+            },
         )
 
     def mouse_event(self, payload: dict) -> None:
         self._call(
             "Mouse event",
-            self._sdk.mouse,
-            payload["relativeX"],
-            payload["relativeY"],
-            buttons=int(payload.get("buttons", 0)),
-            vertical_wheel=int(payload.get("verticalWheelDelta", 0)),
-            horizontal_wheel=int(payload.get("horizontalWheelDelta", 0)),
-            mode=payload.get("mode", "absolute"),
+            self._send,
+            "POST",
+            "/api/v1/mouseEvent",
+            json={
+                "buttons": int(payload.get("buttons", 0)),
+                "relativeX": payload["relativeX"],
+                "relativeY": payload["relativeY"],
+                "verticalWheelDelta": int(payload.get("verticalWheelDelta", 0)),
+                "horizontalWheelDelta": int(payload.get("horizontalWheelDelta", 0)),
+                "mode": "ABSOLUTE",
+            },
         )
 
     def paste(self, text: str, language: str = "en-US") -> None:
-        self._call("Paste", self._sdk.paste, text, language=language)
+        if language not in _LANGUAGES:
+            raise ValueError("language must be en-US, en-GB, or de-DE")
+        self._call(
+            "Paste",
+            self._send,
+            "POST",
+            "/api/v1/paste",
+            json={"text": text, "language": language},
+        )
+        # ponytail: the device returns before the keystrokes finish. The sleep
+        # is the stand-in. A later device completion signal stays inside paste().
+        _sleep((100 * len(text) + self._paste_buffer_ms) / 1000)
 
     def version(self) -> dict:
-        return self._call("Version", self._sdk.version)
+        return self._call("Version", self._get_json, "/api/version")
 
     def network_status(self) -> dict:
-        return self._call("Network", self._sdk.network_status)
+        return self._call("Network", self._get_json, "/api/network/status")
 
     def video_settings(self) -> dict:
-        return self._call("Video settings", self._sdk.video_settings)
+        return self._call("Video settings", self._get_json, "/api/settings/video")
 
     def latest_release(self) -> dict:
-        return self._call("Latest release", self._sdk.latest_release)
+        return self._call("Latest release", self._get_json, "/api/latestRelease")
 
     def update_status(self) -> dict:
-        return self._call("Update status", self._sdk.update_status)
+        return self._call("Update status", self._get_json, "/api/update")
 
     def remote_power_status(self) -> dict:
-        return self._call("Remote power", self._sdk.remote_power_status)
+        return self._call(
+            "Remote power", self._get_json, "/api/remotePowerSwitch/status"
+        )
 
     def press_remote_power(self) -> None:
         try:
-            self._sdk.press_remote_power("power")
-        except AuthError as exc:
+            self._send(
+                "POST",
+                "/api/remotePowerSwitch/press",
+                json={"press": "power"},
+            )
+        except _AuthError as exc:
             raise self._fail("Remote power", exc) from exc
-        except DeviceUnreachable as exc:
+        except _Unreachable as exc:
             raise TinyPilotApiError(_press_maybe_sent(self.device_id)) from exc
-        except TinyPilotError as exc:
+        except _DeviceError as exc:
             if exc.status_code == 404:
                 raise TinyPilotApiError(
                     f"No power switch is connected to {self.device_id}. Tell the human."
@@ -156,37 +204,126 @@ class TinyPilotClient:
         since: str | None = None,
     ) -> dict:
         if view == "status":
-            return self._call("LAN monitor", self._sdk.lan_monitor_status)
+            return self._call("LAN monitor", self._get_json, "/api/lanMonitor/status")
         if view == "interfaces":
-            return self._call("LAN monitor", self._sdk.lan_monitor_interfaces)
-        if view == "devices":
             return self._call(
-                "LAN monitor", self._sdk.lan_monitor_devices, monitored=monitored
+                "LAN monitor", self._get_json, "/api/lanMonitor/interfaces"
+            )
+        if view == "devices":
+            params = {"monitored": "true"} if monitored else None
+            return self._call(
+                "LAN monitor",
+                self._get_json,
+                "/api/lanMonitor/devices",
+                params=params,
             )
         if view == "device":
             if not lan_device_id:
                 raise ValueError("lan_device_id is required when view is device")
-            return self._call("LAN monitor", self._sdk.lan_monitor_device, lan_device_id)
-        if view == "events":
+            if lan_device_id in ("", ".", "..") or "/" in lan_device_id:
+                raise ValueError("lan_device_id must be a single path segment")
+            quoted = urllib.parse.quote(lan_device_id, safe="")
             return self._call(
                 "LAN monitor",
-                self._sdk.lan_monitor_events,
-                limit=limit,
-                device_id=lan_device_id,
-                since=since,
+                self._get_json,
+                f"/api/lanMonitor/devices/{quoted}",
             )
-        raise ValueError(
-            "view must be status, interfaces, devices, device, or events"
+        if view == "events":
+            params: dict[str, str] = {}
+            if limit is not None:
+                params["limit"] = str(limit)
+            if lan_device_id is not None:
+                params["deviceId"] = lan_device_id
+            if since is not None:
+                params["since"] = since
+            return self._call(
+                "LAN monitor",
+                self._get_json,
+                "/api/lanMonitor/events",
+                params=params or None,
+            )
+        raise ValueError("view must be status, interfaces, devices, device, or events")
+
+    def _stream_state(self) -> StreamState:
+        payload = self._get_json("/state")
+        if not payload.get("ok"):
+            raise _DeviceError("Stream state response missing ok=true")
+        source = payload.get("result", {}).get("source", {})
+        resolution = source.get("resolution", {})
+        width = resolution.get("width")
+        height = resolution.get("height")
+        if width is None or height is None:
+            raise _DeviceError("Stream state missing source.resolution width/height")
+        fps = source.get("captured_fps")
+        return StreamState(
+            online=bool(source.get("online")),
+            width=int(width),
+            height=int(height),
+            captured_fps=int(fps) if fps is not None else None,
         )
+
+    def _get_json(self, path: str, *, params: dict[str, str] | None = None) -> dict:
+        response = self._send("GET", path, params=params)
+        if not response.content:
+            return {}
+        try:
+            body = response.json()
+        except ValueError as exc:
+            raise _DeviceError(
+                "Expected a JSON object",
+                status_code=response.status_code,
+            ) from exc
+        if not isinstance(body, dict):
+            raise _DeviceError(
+                "Expected a JSON object",
+                status_code=response.status_code,
+            )
+        return body
+
+    def _send(
+        self,
+        method: str,
+        path: str,
+        *,
+        json: dict | None = None,
+        params: dict[str, str] | None = None,
+    ) -> httpx.Response:
+        try:
+            with httpx.Client(
+                verify=self._verify,
+                timeout=self._timeout,
+                follow_redirects=False,
+                headers={"Authorization": f"Bearer {self._device.api_key}"},
+            ) as http:
+                response = http.request(
+                    method,
+                    f"{self._base_url}{path}",
+                    json=json,
+                    params=params,
+                )
+        except httpx.TransportError as exc:
+            raise _Unreachable(str(exc)) from exc
+        if response.status_code >= 300:
+            raise self._error(response)
+        return response
+
+    def _error(self, response: httpx.Response) -> _DeviceError:
+        message = _message(response)
+        lowered = message.lower()
+        if response.status_code == 401 or "invalid or revoked" in lowered or (
+            "no api key" in lowered
+        ) or "not authorized" in lowered:
+            return _AuthError(message, status_code=response.status_code)
+        return _DeviceError(message, status_code=response.status_code)
 
     def _call(self, action: str, fn, *args, **kwargs):
         try:
             return fn(*args, **kwargs)
-        except TinyPilotError as exc:
+        except _DeviceError as exc:
             raise self._fail(action, exc) from exc
 
-    def _fail(self, action: str, exc: TinyPilotError) -> TinyPilotApiError:
-        if isinstance(exc, AuthError):
+    def _fail(self, action: str, exc: _DeviceError) -> TinyPilotApiError:
+        if isinstance(exc, _AuthError):
             return TinyPilotApiError(invalid_api_key(self.device_id))
         if exc.status_code is None:
             message = f"{action} failed: {exc.message}"
@@ -199,6 +336,16 @@ class TinyPilotClient:
         return TinyPilotApiError(
             f"{action} failed ({exc.status_code}): {exc.message}"
         )
+
+
+def _message(response: httpx.Response) -> str:
+    try:
+        body = response.json()
+    except ValueError:
+        return response.text
+    if isinstance(body, dict) and "message" in body:
+        return str(body["message"])
+    return response.text
 
 
 def _press_maybe_sent(device_id: str) -> str:

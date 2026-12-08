@@ -2,14 +2,14 @@ from tinypilot_mcp.config import load_config
 from tinypilot_mcp.session import Session
 
 
-def test_paste_buffer_reaches_the_sdk(sample_devices_json):
+def test_paste_buffer_reaches_the_client(sample_devices_json):
     cfg = load_config(sample_devices_json)
     session = Session(cfg)
     session.select_device("lab-01")
 
     client = session.client()
 
-    assert client._sdk._paste_buffer_ms == cfg.defaults.paste_wait_buffer_ms
+    assert client._paste_buffer_ms == cfg.defaults.paste_wait_buffer_ms
 
 
 def test_paste_and_wait_does_not_sleep_again(sample_devices_json, monkeypatch):

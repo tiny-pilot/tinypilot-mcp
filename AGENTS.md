@@ -22,7 +22,7 @@ Instructions for AI agents working on **tinypilot-mcp**. Read [Architecture](doc
 
 - Python 3.11+; `from __future__ import annotations` in library modules
 - Pydantic models for config and tool inputs; flat schemas (no `$ref` / `oneOf`)
-- HTTP goes through `tinypilot-sdk`. Paste wait lives in that package
+- The client talks to the device API directly. Paste wait lives in that client
 - Tools: `tinypilot_*` prefix; annotations on every tool; actionable error strings
 - Log to **stderr** only — stdout is MCP protocol
 - Action log: no paste content, no API keys
