@@ -12,6 +12,7 @@ from tinypilot_mcp.errors import invalid_api_key
 _LANGUAGES = ("en-US", "en-GB", "de-DE")
 POWER_WAIT_SECONDS = 15
 POWER_POLL_SECONDS = 2
+CLICK_SETTLE_SECONDS = 0.05
 
 
 class TinyPilotApiError(Exception):
@@ -114,11 +115,26 @@ class TinyPilotClient:
                 "buttons": int(payload.get("buttons", 0)),
                 "relativeX": payload["relativeX"],
                 "relativeY": payload["relativeY"],
-                "verticalWheelDelta": int(payload.get("verticalWheelDelta", 0)),
-                "horizontalWheelDelta": int(payload.get("horizontalWheelDelta", 0)),
+                "verticalWheelDelta": _wheel(payload.get("verticalWheelDelta", 0)),
+                "horizontalWheelDelta": _wheel(payload.get("horizontalWheelDelta", 0)),
                 "mode": "ABSOLUTE",
             },
         )
+
+    def click(self, x: float, y: float, button: int = 1) -> None:
+        if button not in (1, 2, 4):
+            raise ValueError("button must be 1, 2, or 4")
+        for buttons in (0, button, 0):
+            self.mouse_event(
+                {
+                    "relativeX": x,
+                    "relativeY": y,
+                    "buttons": buttons,
+                    "verticalWheelDelta": 0,
+                    "horizontalWheelDelta": 0,
+                }
+            )
+            _sleep(CLICK_SETTLE_SECONDS)
 
     def paste(self, text: str, language: str = "en-US") -> None:
         if language not in _LANGUAGES:
@@ -346,6 +362,19 @@ def _message(response: httpx.Response) -> str:
     if isinstance(body, dict) and "message" in body:
         return str(body["message"])
     return response.text
+
+
+def _wheel(value: object) -> int:
+    """The device accepts -1, 0, or 1. Models often send a browser pixel delta."""
+    try:
+        number = float(value)  # type: ignore[arg-type]
+    except (TypeError, ValueError):
+        return 0
+    if number > 0:
+        return 1
+    if number < 0:
+        return -1
+    return 0
 
 
 def _press_maybe_sent(device_id: str) -> str:

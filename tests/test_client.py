@@ -95,6 +95,34 @@ def test_keystroke_maps_left_modifier(httpx_mock: HTTPXMock, device, defaults):
     assert "key" not in body
 
 
+def test_wheel_delta_is_a_sign(httpx_mock: HTTPXMock, device, defaults):
+    httpx_mock.add_response(url="http://127.0.0.1:48000/api/v1/mouseEvent", status_code=200)
+    TinyPilotClient(device, defaults).mouse_event(
+        {
+            "relativeX": 0.5,
+            "relativeY": 0.5,
+            "buttons": 0,
+            "verticalWheelDelta": -30,
+            "horizontalWheelDelta": 4,
+        }
+    )
+    body = json.loads(httpx_mock.get_request().content)
+    assert body["verticalWheelDelta"] == -1
+    assert body["horizontalWheelDelta"] == 1
+
+
+def test_click_moves_presses_and_releases(httpx_mock: HTTPXMock, device, defaults, monkeypatch):
+    monkeypatch.setattr("tinypilot_mcp.client._sleep", lambda _seconds: None)
+    httpx_mock.add_response(url="http://127.0.0.1:48000/api/v1/mouseEvent", status_code=200)
+    httpx_mock.add_response(url="http://127.0.0.1:48000/api/v1/mouseEvent", status_code=200)
+    httpx_mock.add_response(url="http://127.0.0.1:48000/api/v1/mouseEvent", status_code=200)
+    TinyPilotClient(device, defaults).click(0.5, 0.25, 1)
+    buttons = [
+        json.loads(request.content)["buttons"] for request in httpx_mock.get_requests()
+    ]
+    assert buttons == [0, 1, 0]
+
+
 def test_mouse_sends_absolute_mode(httpx_mock: HTTPXMock, device, defaults):
     httpx_mock.add_response(url="http://127.0.0.1:48000/api/v1/mouseEvent", status_code=200)
     TinyPilotClient(device, defaults).mouse_event(

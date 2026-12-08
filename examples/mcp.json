@@ -1,7 +1,8 @@
 {
   "mcpServers": {
     "tinypilot": {
-      "command": "/absolute/path/to/venv/bin/tinypilot-mcp",
+      "command": "uvx",
+      "args": ["tinypilot-mcp"],
       "env": {
         "TINYPILOT_DEVICES": "/absolute/path/to/devices.json"
       }

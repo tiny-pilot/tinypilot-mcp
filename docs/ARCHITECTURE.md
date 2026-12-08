@@ -57,7 +57,7 @@ There is **no central TinyPilot fleet API**. Multiple devices = multiple URLs + 
 | Capability | Tools |
 |------------|-------|
 | `read` | list, stream state, screenshot, version, network, video settings, latest release, update status, remote power status, LAN monitor |
-| `input` | `tinypilot_select_device`, paste, keystroke, mouse |
+| `input` | `tinypilot_select_device`, paste, keystroke, click, mouse |
 | `power` | `tinypilot_press_remote_power` (off unless `devices.json` lists `power`; requires `read`) |
 
 Tools not in configured capabilities are **not registered**.

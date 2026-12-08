@@ -8,7 +8,7 @@ Instructions for AI agents working on **tinypilot-mcp**. Read [Architecture](doc
 - **Host-agnostic** — stdio only; no Cursor-specific code
 - **Atomic primitives only** — no composite workflow tools (paste+Enter bundles, runbooks)
 - **Fleet via local config** — no network discovery, no TinyPilot fleet API
-- **Skill is linked, not bundled** — workflow lives in [tinypilot-ai-agent-skills](https://github.com/tiny-pilot/tinypilot-ai-agent-skills)
+- **Server instructions are the agent guidance** — do not point customers at tinypilot-ai-agent-skills until that repo matches this server
 - **Connector is out of scope** — not part of this offering
 
 ## Out of scope (do not add without explicit request)

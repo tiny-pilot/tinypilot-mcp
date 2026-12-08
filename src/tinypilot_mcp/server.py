@@ -26,9 +26,9 @@ WORKFLOW_INSTRUCTIONS = """\
 TinyPilot KVM automation. Use screenshot → act → verify on every step.
 
 1. Call tinypilot_list_devices. Before any input, call tinypilot_select_device if that tool is present. Read tools take device_id themselves. If select is absent, this server has no keyboard, mouse, or paste.
-2. Read the target screen only with tinypilot_capture_screenshot. tinypilot_get_stream_state is online or offline, and the pixel size used for mouse coordinates. It is not a picture of the screen.
-3. Prefer paste or a keystroke. Mouse is absolute. Prefer relativeX and relativeY as fractions of the screenshot you are looking at, from 0.0 to 1.0. Use pixel_x and pixel_y only for positions you already know in stream pixels. Hosts shrink the image the model sees, so pixels measured on that image miss the real screen.
-4. A click is two mouse calls at the same point: buttons=1, then buttons=0. Do not screenshot between those two calls. A later move while the button is still 1 drags. Right click is buttons=2. After paste, after a keystroke, and after the button-up call, screenshot before the next input.
+2. Read the target screen only with tinypilot_capture_screenshot. The newest screenshot is the screen. Name only what is visible in it. Do not invent a taskbar, menu, or control that is not in the image. tinypilot_get_stream_state is online or offline, and the pixel size. It is not a picture of the screen.
+3. Prefer paste or a keystroke. Mouse is absolute. Coordinates are fractions of the screenshot, from 0.0 to 1.0, origin top-left. A number above 1 is a pixel of the video frame. Hosts shrink the image, so pixels measured on the resized image miss the real screen.
+4. Click with tinypilot_click. One call moves, presses, and releases. Do not screenshot during that call. tinypilot_mouse_event is for a move, a drag, or a scroll. Scroll amounts are -1, 0, or 1. A later move while the button is still down drags. After paste, after a keystroke, and after a click, screenshot before the next input.
 5. Version, network, video settings, latest release, update status, and LAN monitor describe the TinyPilot box. They do not show the target screen and they do not change the box. tinypilot_get_remote_power_status reports whether one relay is connected (available). It does not say whether the target computer is on, and it does not press.
 6. If tinypilot_press_remote_power is present, call it only after the human has asked to power that target on or off. Do not call it because video is offline or a screenshot is black. It sends one short press and then polls for up to 15 seconds. On a running target that asks the operating system to shut down. On a target that is off, it turns it on. When it returns, follow its text. Do not call it again because the screen is black. If the tool is absent, this server cannot power the target.
 7. This server cannot apply video settings, start a firmware update, or hold the power button.
@@ -91,14 +91,12 @@ class MouseInput(DeviceOverride):
     relativeX: float | None = Field(
         default=None,
         ge=0.0,
-        le=1.0,
-        description="Relative X in 0.0-1.0. Omit if using pixel_x/pixel_y.",
+        description="X as a fraction 0.0-1.0 of the screenshot, or a video-frame pixel if above 1. Omit if using pixel_x/pixel_y.",
     )
     relativeY: float | None = Field(
         default=None,
         ge=0.0,
-        le=1.0,
-        description="Relative Y in 0.0-1.0. Omit if using pixel_x/pixel_y.",
+        description="Y as a fraction 0.0-1.0 of the screenshot, origin top, or a video-frame pixel if above 1. Omit if using pixel_x/pixel_y.",
     )
     pixel_x: int | None = Field(
         default=None,
@@ -113,6 +111,33 @@ class MouseInput(DeviceOverride):
     buttons: int = Field(description="MouseEvent.buttons bitmask")
     verticalWheelDelta: int = 0
     horizontalWheelDelta: int = 0
+
+
+class ClickInput(DeviceOverride):
+    relativeX: float | None = Field(
+        default=None,
+        ge=0.0,
+        description="X as a fraction 0.0-1.0 of the screenshot, or a video-frame pixel if above 1.",
+    )
+    relativeY: float | None = Field(
+        default=None,
+        ge=0.0,
+        description="Y as a fraction 0.0-1.0 of the screenshot, origin top, or a video-frame pixel if above 1.",
+    )
+    pixel_x: int | None = Field(
+        default=None,
+        ge=0,
+        description="Pixel X of the video frame. Use with pixel_y.",
+    )
+    pixel_y: int | None = Field(
+        default=None,
+        ge=0,
+        description="Pixel Y of the video frame. Use with pixel_x.",
+    )
+    button: Literal[1, 2, 4] = Field(
+        default=1,
+        description="1 is left, 2 is right, 4 is middle.",
+    )
 
 
 class LanMonitorInput(DeviceOverride):
@@ -141,7 +166,7 @@ def _format_stream_state(state: StreamState, device_id: str) -> str:
 
 
 def _resolve_mouse_coords(
-    client: TinyPilotClient, mouse_input: MouseInput
+    client: TinyPilotClient, mouse_input: MouseInput | ClickInput
 ) -> tuple[float, float, StreamState | None]:
     has_relative = mouse_input.relativeX is not None and mouse_input.relativeY is not None
     has_pixel = mouse_input.pixel_x is not None and mouse_input.pixel_y is not None
@@ -164,6 +189,15 @@ def _resolve_mouse_coords(
         return rel_x, rel_y, state
 
     assert mouse_input.relativeX is not None and mouse_input.relativeY is not None
+    if mouse_input.relativeX > 1.0 or mouse_input.relativeY > 1.0:
+        state = client.get_stream_state()
+        rel_x, rel_y = pixel_to_relative(
+            int(mouse_input.relativeX),
+            int(mouse_input.relativeY),
+            state.width,
+            state.height,
+        )
+        return rel_x, rel_y, state
     try:
         state = client.get_stream_state()
     except TinyPilotApiError:
@@ -445,7 +479,9 @@ def _register_tools(session: Session, server: FastMCP | None = None) -> None:
             )
             metadata = (
                 f"device_id={resolved_id} path={path} captured_at={timestamp} online=true "
-                "Review screen state before calling an input tool."
+                "This JPEG is the current screen. Coordinates are 0.0-1.0 of this frame, "
+                "origin top-left. Name only what is visible. Do not invent a control that "
+                "is not in the image."
             )
             try:
                 state = client.get_stream_state()
@@ -628,9 +664,49 @@ def _register_tools(session: Session, server: FastMCP | None = None) -> None:
             )
             return f"Keystroke sent to {resolved_id}. {VERIFY_NEXT}"
 
+        @target.tool(name="tinypilot_click", title="Click", annotations=WRITE)
+        def tinypilot_click(input: ClickInput):
+            """One click. Prefer relativeX and relativeY as fractions of the screenshot, 0.0 to 1.0, origin top-left. A number above 1 is a pixel of the video frame. button is 1 left, 2 right, or 4 middle. This call moves, presses, and releases. Do not screenshot during the call. Screenshot before you aim and after the click."""
+            resolved_id: str | None = None
+            try:
+                client = session.client(input.device_id)
+                resolved_id = client.device_id
+                rel_x, rel_y, _state = _resolve_mouse_coords(client, input)
+                client.click(rel_x, rel_y, input.button)
+            except ValueError as exc:
+                message = str(exc)
+                log_action(
+                    session.config.action_log,
+                    device_id=input.device_id,
+                    tool="tinypilot_click",
+                    success=False,
+                    detail=message,
+                )
+                return _tool_error(message)
+            except TinyPilotApiError as exc:
+                message = _format_input_api_error(exc)
+                log_action(
+                    session.config.action_log,
+                    device_id=resolved_id or input.device_id or session.active_device_id,
+                    tool="tinypilot_click",
+                    success=False,
+                    detail=message,
+                )
+                return _tool_error(message)
+            log_action(
+                session.config.action_log,
+                device_id=resolved_id,
+                tool="tinypilot_click",
+                success=True,
+            )
+            return (
+                f"Clicked {resolved_id} at ({rel_x:.3f}, {rel_y:.3f}) "
+                f"button={input.button}. {VERIFY_NEXT}"
+            )
+
         @target.tool(name="tinypilot_mouse_event", title="Move mouse", annotations=WRITE)
         def tinypilot_mouse_event(input: MouseInput):
-            """Absolute mouse only. Prefer relativeX and relativeY as fractions of the screenshot you see, from 0.0 to 1.0. pixel_x and pixel_y are stream pixels from tinypilot_get_stream_state, not pixels measured on a resized image. A click is buttons=1 then buttons=0 at the same point, with no screenshot between them. Right click is buttons=2."""
+            """Absolute move, drag, or scroll. For a normal click use tinypilot_click. relativeX and relativeY are fractions of the screenshot, 0.0 to 1.0. A number above 1 is a video-frame pixel. Scroll deltas are -1, 0, or 1. Leaving buttons at 1 and moving again drags."""
             resolved_id: str | None = None
             try:
                 client = session.client(input.device_id)
