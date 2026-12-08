@@ -64,19 +64,18 @@ Tools not in configured capabilities are **not registered**.
 
 ## Boundaries
 
-**In scope:** Client-side REST primitive wrapper, fleet config, paste timing, stream state, pixel mouse coords, workflow hints in tool layer, local log
+**In scope:** Client-side device API client, fleet config, paste timing, stream state, click and mouse, workflow hints in the tool layer, local log
 
 **Out of scope:**
 
 - Server-side MCP on the appliance
 - tinypilot-connector orchestration
-- Composite workflow tools
-- CMDB, ITSM, runbooks, admin API
+- Paste-then-Enter bundles and runbooks
+- CMDB, ITSM, admin API
 - Host-specific code
 - Pre-3.5.0 devices
 - Changing video settings, starting a firmware update, or holding the power button
-
-**Linked separately:** tinypilot-ai-agent-skills (workflow; not bundled)
+- Pointing customers at tinypilot-ai-agent-skills until that repo matches this server
 
 ## Dependencies
 

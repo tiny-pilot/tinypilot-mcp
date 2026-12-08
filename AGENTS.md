@@ -6,7 +6,7 @@ Instructions for AI agents working on **tinypilot-mcp**. Read [Architecture](doc
 
 - **Client-side MCP** — runs on the user's machine; stdio to MCP host; not on the TinyPilot appliance
 - **Host-agnostic** — stdio only; no Cursor-specific code
-- **Atomic primitives only** — no composite workflow tools (paste+Enter bundles, runbooks)
+- **One tool does one action** — `tinypilot_click` is the click (move, press, and release). Do not add paste-then-Enter bundles or runbooks
 - **Fleet via local config** — no network discovery, no TinyPilot fleet API
 - **Server instructions are the agent guidance** — do not point customers at tinypilot-ai-agent-skills until that repo matches this server
 - **Connector is out of scope** — not part of this offering

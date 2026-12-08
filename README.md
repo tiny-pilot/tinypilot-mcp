@@ -16,7 +16,7 @@ Host-agnostic MCP server for the [TinyPilot REST API](https://tinypilotkvm.com/p
 pip install tinypilot-mcp
 ```
 
-The devices file is a JSON file on the computer running this server. It is not stored on the TinyPilot. Each entry is one TinyPilot: an `id`, a `base_url`, and the API key from **System → Automation**. `defaults.capabilities` applies to every entry. The default is screenshots, keys, and mouse. Add `"power"` only when a TinyPilot Remote Power Switch is connected and an agent may send one short press to every TinyPilot in that file.
+The devices file is a JSON file on the computer running this server. It is not stored on the TinyPilot. Each entry is one TinyPilot: an `id`, a `base_url`, and the API key from **System → Automation**. `defaults.capabilities` applies to every entry. The default is screenshots, keys, and clicks. Add `"power"` only when a TinyPilot Remote Power Switch is connected and an agent may send one short press to every TinyPilot in that file.
 
 Create that file (edit `base_url`, `api_key`, and device ids):
 
@@ -173,7 +173,7 @@ There is no TinyPilot fleet API. Multiple devices are configured as URLs in `dev
 
 MCP hosts load the server instructions at connect time. Input replies say to screenshot before the next input.
 
-Screenshots are saved to `{output_dir}/screenshots/{device_id}-{timestamp}.jpg`. Actions are logged to `{output_dir}/actions.jsonl`.
+Screenshots are saved to `{output_dir}/screenshots/{device_id}-{timestamp}.jpg`. Actions are logged to `{output_dir}/actions.jsonl`. Set `output_dir` to an absolute path. A relative path is resolved from wherever the MCP host started the server, which is often not your home directory.
 
 ## Capability tiers
 

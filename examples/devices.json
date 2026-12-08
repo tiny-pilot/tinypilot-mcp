@@ -13,5 +13,5 @@
       "label": "Lab TinyPilot"
     }
   ],
-  "output_dir": "./data"
+  "output_dir": "/absolute/path/to/tinypilot-data"
 }
