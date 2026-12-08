@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import base64
+import json
 from datetime import datetime, timezone
+from typing import Literal
 
 from mcp.server.fastmcp import FastMCP
 from mcp.types import CallToolResult, TextContent
 from pydantic import BaseModel, Field
+from tinypilot_sdk import StreamState
 
 from tinypilot_mcp.action_log import log_action
 from tinypilot_mcp.client import TinyPilotApiError, TinyPilotClient, TinyPilotOfflineError
@@ -13,19 +16,18 @@ from tinypilot_mcp.config import load_config
 from tinypilot_mcp.coords import format_coord_summary, pixel_to_relative
 from tinypilot_mcp.errors import hid_disconnected, video_offline
 from tinypilot_mcp.session import Session
-from tinypilot_mcp.stream_state import StreamState
 from tinypilot_mcp.tools.annotations import READ_ONLY, SELECT, WRITE
 
 WORKFLOW_INSTRUCTIONS = """\
 TinyPilot KVM automation. Use screenshot → act → verify on every step.
 
-1. tinypilot_list_devices, then tinypilot_select_device before any input.
-2. Use tinypilot_get_stream_state only for online status and resolution (coordinate conversion). Screenshot whenever you need to read or verify screen content.
-3. Prefer paste/keystroke over mouse; use mouse only when keyboard cannot reach the target.
-4. One input tool per step. Screenshot to verify before the next input.
-5. If an action fails or looks wrong, screenshot and reassess — do not repeat the same input blindly.
-
-Install tinypilot-ai-agent-skills for full workflow guidance.
+1. Call tinypilot_list_devices. Before any input, call tinypilot_select_device if that tool is present. Read tools take device_id themselves. If select is absent, this server has no keyboard, mouse, or paste.
+2. Read the target screen only with tinypilot_capture_screenshot. tinypilot_get_stream_state is online or offline, and the pixel size used for mouse coordinates. It is not a picture of the screen.
+3. Prefer paste or a keystroke. Mouse is absolute. Prefer relativeX and relativeY as fractions of the screenshot you are looking at, from 0.0 to 1.0. Use pixel_x and pixel_y only for positions you already know in stream pixels. Hosts shrink the image the model sees, so pixels measured on that image miss the real screen.
+4. A click is two mouse calls at the same point: buttons=1, then buttons=0. Do not screenshot between those two calls. A later move while the button is still 1 drags. Right click is buttons=2. After paste, after a keystroke, and after the button-up call, screenshot before the next input.
+5. Version, network, video settings, latest release, update status, and LAN monitor describe the TinyPilot box. They do not show the target screen and they do not change the box. tinypilot_get_remote_power_status reports whether one relay is connected (available). It does not say whether the target computer is on, and it does not press.
+6. If tinypilot_press_remote_power is present, call it only after the human has asked to power that target on or off. Do not call it because video is offline or a screenshot is black. It sends one short press and then polls for up to 15 seconds. On a running target that asks the operating system to shut down. On a target that is off, it turns it on. When it returns, follow its text. Do not call it again because the screen is black. If the tool is absent, this server cannot power the target.
+7. This server cannot apply video settings, start a firmware update, or hold the power button.
 """
 
 VERIFY_NEXT = (
@@ -60,17 +62,25 @@ class PasteInput(DeviceOverride):
     text: str = Field(description="Text to paste as keystrokes")
     language: str = Field(
         default="en-US",
-        description="Keyboard language: en-US, en-GB, or de-DE",
+        description="Target keyboard layout: en-US, en-GB, or de-DE. Not the language of the words.",
     )
 
 
 class KeystrokeInput(DeviceOverride):
-    code: str = Field(description="KeyboardEvent.code value, e.g. Enter, Delete")
-    key: str | None = Field(default=None, description="KeyboardEvent.key value")
+    code: str = Field(
+        description=(
+            "KeyboardEvent code such as KeyA, Digit1, Enter, F11, or ArrowDown. "
+            "Ctrl+Alt+Delete is code Delete with ctrlLeft and altLeft."
+        )
+    )
     ctrlLeft: bool = False
+    ctrlRight: bool = False
     altLeft: bool = False
+    altRight: bool = False
     shiftLeft: bool = False
+    shiftRight: bool = False
     metaLeft: bool = False
+    metaRight: bool = False
 
 
 class MouseInput(DeviceOverride):
@@ -101,12 +111,28 @@ class MouseInput(DeviceOverride):
     horizontalWheelDelta: int = 0
 
 
+class LanMonitorInput(DeviceOverride):
+    view: Literal["status", "interfaces", "devices", "device", "events"]
+    monitored: bool = Field(
+        default=False,
+        description="When view is devices, false returns every discovered device and true returns only monitored devices.",
+    )
+    lan_device_id: str | None = Field(
+        default=None,
+        description="Id from the devices view. Required when view is device. Optional filter when view is events.",
+    )
+    limit: int | None = None
+    since: str | None = Field(
+        default=None,
+        description="ISO-8601 timestamp. Only used when view is events.",
+    )
+
+
 def _format_stream_state(state: StreamState, device_id: str) -> str:
     fps = f" captured_fps={state.captured_fps}" if state.captured_fps is not None else ""
     return (
         f"device_id={device_id} online={str(state.online).lower()} "
-        f"resolution={state.width}x{state.height}{fps} "
-        "(from GET /state — unofficial, may change between TinyPilot versions)"
+        f"resolution={state.width}x{state.height}{fps}"
     )
 
 
@@ -141,6 +167,39 @@ def _resolve_mouse_coords(
     return mouse_input.relativeX, mouse_input.relativeY, state
 
 
+def _read_json(session: Session, tool: str, device_id: str | None, fn):
+    try:
+        client = session.client(device_id)
+        body = fn(client)
+    except ValueError as exc:
+        message = str(exc)
+        log_action(
+            session.config.action_log,
+            device_id=device_id,
+            tool=tool,
+            success=False,
+            detail=message,
+        )
+        return _tool_error(message)
+    except TinyPilotApiError as exc:
+        message = str(exc)
+        log_action(
+            session.config.action_log,
+            device_id=device_id or session.active_device_id,
+            tool=tool,
+            success=False,
+            detail=message,
+        )
+        return _tool_error(message)
+    log_action(
+        session.config.action_log,
+        device_id=client.device_id,
+        tool=tool,
+        success=True,
+    )
+    return json.dumps(body)
+
+
 def _tool_error(message: str) -> CallToolResult:
     return CallToolResult(
         content=[TextContent(type="text", text=message)],
@@ -158,10 +217,25 @@ def _format_input_api_error(exc: TinyPilotApiError) -> str:
     return hid_disconnected(message) if _is_hid_error(message) else message
 
 
-def _register_tools(session: Session) -> None:
+def power_result(device_id: str, online: str, seconds: int) -> str:
+    return (
+        f"Short press sent to {device_id}. Do not press again.\n"
+        "On a running target this asks the operating system to shut down. "
+        "On a target that was off, it is starting.\n"
+        f"online={online} after {seconds}s.\n"
+        "Next: if online, call tinypilot_capture_screenshot once. "
+        "If not, call tinypilot_get_stream_state. "
+        "If it is still offline after about 2 minutes, tell the human.\n"
+        "A black screen or online=false is normal during boot or shutdown. "
+        "It is not a failed press and it is not a reason to press again."
+    )
+
+
+def _register_tools(session: Session, server: FastMCP | None = None) -> None:
+    target = mcp if server is None else server
     caps = session.config.defaults.capabilities
 
-    @mcp.resource(
+    @target.resource(
         "tinypilot://devices",
         name="tinypilot_devices",
         description="Configured TinyPilot fleet from local config.",
@@ -180,7 +254,7 @@ def _register_tools(session: Session) -> None:
             ]
         }
 
-    @mcp.tool(name="tinypilot_list_devices", annotations=READ_ONLY)
+    @target.tool(name="tinypilot_list_devices", annotations=READ_ONLY)
     def tinypilot_list_devices() -> str:
         """List configured devices from local config. Call before tinypilot_select_device."""
         lines = []
@@ -201,7 +275,7 @@ def _register_tools(session: Session) -> None:
 
     if "input" in caps:
 
-        @mcp.tool(name="tinypilot_select_device", annotations=SELECT)
+        @target.tool(name="tinypilot_select_device", annotations=SELECT)
         def tinypilot_select_device(input: SelectDeviceInput):
             """Set active device for subsequent calls. Required before any input tool."""
             try:
@@ -228,14 +302,9 @@ def _register_tools(session: Session) -> None:
 
     if "read" in caps:
 
-        @mcp.tool(name="tinypilot_get_stream_state", annotations=READ_ONLY)
+        @target.tool(name="tinypilot_get_stream_state", annotations=READ_ONLY)
         def tinypilot_get_stream_state(input: DeviceOverride | None = None):
-            """Online status and resolution via GET /state (text only, no JPEG).
-
-            Use for: is video online? what is width×height (for pixel_x/y conversion)?
-            Do not use for: reading UI, finding click targets, or verifying input worked —
-            use tinypilot_capture_screenshot for those.
-            """
+            """Online or offline, and width and height for mouse coordinates. Not a picture of the screen. After a power press, you may poll this for about 2 minutes. If it is still offline, tell the human. Do not press power again."""
             device_id = input.device_id if input else None
             try:
                 client = session.client(device_id)
@@ -271,13 +340,9 @@ def _register_tools(session: Session) -> None:
             )
             return message
 
-        @mcp.tool(name="tinypilot_capture_screenshot", annotations=READ_ONLY)
+        @target.tool(name="tinypilot_capture_screenshot", annotations=READ_ONLY)
         def tinypilot_capture_screenshot(input: DeviceOverride | None = None):
-            """Capture the target console (JPEG + metadata).
-
-            Use to read UI content, decide what to click, and verify each input worked.
-            Call before and after every input tool. get_stream_state does not replace this.
-            """
+            """JPEG of the target screen. This is the only way to read the UI. Call it before deciding where to click, and after paste, a keystroke, or a mouse button-up."""
             device_id = input.device_id if input else None
             try:
                 client = session.client(device_id)
@@ -342,15 +407,79 @@ def _register_tools(session: Session) -> None:
                 {"type": "image", "data": encoded, "mimeType": content_type},
             ]
 
+        @target.tool(name="tinypilot_get_version", annotations=READ_ONLY)
+        def tinypilot_get_version(input: DeviceOverride | None = None):
+            """Pro version on the TinyPilot box, not the target screen."""
+            device_id = input.device_id if input else None
+            return _read_json(session, "tinypilot_get_version", device_id, lambda c: c.version())
+
+        @target.tool(name="tinypilot_get_network_status", annotations=READ_ONLY)
+        def tinypilot_get_network_status(input: DeviceOverride | None = None):
+            """Network interfaces and addresses on the TinyPilot box, not the target screen."""
+            device_id = input.device_id if input else None
+            return _read_json(
+                session, "tinypilot_get_network_status", device_id, lambda c: c.network_status()
+            )
+
+        @target.tool(name="tinypilot_get_video_settings", annotations=READ_ONLY)
+        def tinypilot_get_video_settings(input: DeviceOverride | None = None):
+            """Saved video settings on the TinyPilot box. This does not change them and it does not show the target screen."""
+            device_id = input.device_id if input else None
+            return _read_json(
+                session,
+                "tinypilot_get_video_settings",
+                device_id,
+                lambda c: c.video_settings(),
+            )
+
+        @target.tool(name="tinypilot_get_latest_release", annotations=READ_ONLY)
+        def tinypilot_get_latest_release(input: DeviceOverride | None = None):
+            """Latest Pro release the TinyPilot box knows about. This does not show the target screen."""
+            device_id = input.device_id if input else None
+            return _read_json(
+                session, "tinypilot_get_latest_release", device_id, lambda c: c.latest_release()
+            )
+
+        @target.tool(name="tinypilot_get_update_status", annotations=READ_ONLY)
+        def tinypilot_get_update_status(input: DeviceOverride | None = None):
+            """Update status of the TinyPilot box. This does not start an update and it does not show the target screen."""
+            device_id = input.device_id if input else None
+            return _read_json(
+                session, "tinypilot_get_update_status", device_id, lambda c: c.update_status()
+            )
+
+        @target.tool(name="tinypilot_get_remote_power_status", annotations=READ_ONLY)
+        def tinypilot_get_remote_power_status(input: DeviceOverride | None = None):
+            """Whether one power relay is connected to this TinyPilot. available=true means a switch is attached. It does not say whether the target computer is on. This does not press the button."""
+            device_id = input.device_id if input else None
+            return _read_json(
+                session,
+                "tinypilot_get_remote_power_status",
+                device_id,
+                lambda c: c.remote_power_status(),
+            )
+
+        @target.tool(name="tinypilot_lan_monitor", annotations=READ_ONLY)
+        def tinypilot_lan_monitor(input: LanMonitorInput):
+            """LAN monitor on the TinyPilot box, not the target screen. view is status, interfaces, devices, device, or events. lan_device_id comes from the devices view. monitored=false returns every discovered device. monitored=true returns only monitored devices. since is an ISO-8601 timestamp."""
+            return _read_json(
+                session,
+                "tinypilot_lan_monitor",
+                input.device_id,
+                lambda c: c.lan_monitor(
+                    input.view,
+                    monitored=input.monitored,
+                    lan_device_id=input.lan_device_id,
+                    limit=input.limit,
+                    since=input.since,
+                ),
+            )
+
     if "input" in caps:
 
-        @mcp.tool(name="tinypilot_paste_text", annotations=WRITE)
+        @target.tool(name="tinypilot_paste_text", annotations=WRITE)
         def tinypilot_paste_text(input: PasteInput):
-            """Paste text as keystrokes. Server waits (100ms × len + buffer) before returning.
-
-            Prefer paste over mouse for text entry. One paste per step; screenshot to verify
-            before follow-up keystrokes.
-            """
+            """Type text through the keyboard. language is the target keyboard layout (en-US, en-GB, or de-DE), not the language of the words. A newline in the text presses Enter. The call blocks for about 0.1 seconds per character plus paste_wait_buffer_ms. Keep one paste under 400 characters so it returns before the agent times out. If it times out, do not paste the same text again."""
             resolved_id: str | None = None
             try:
                 client = session.client(input.device_id)
@@ -388,16 +517,12 @@ def _register_tools(session: Session) -> None:
                 detail=f"len={len(input.text)}",
             )
             return (
-                f"Pasted {len(input.text)} characters to {resolved_id}. "
-                f"Safe to send next input. {VERIFY_NEXT}"
+                f"Pasted {len(input.text)} characters to {resolved_id}. {VERIFY_NEXT}"
             )
 
-        @mcp.tool(name="tinypilot_send_keystroke", annotations=WRITE)
+        @target.tool(name="tinypilot_send_keystroke", annotations=WRITE)
         def tinypilot_send_keystroke(input: KeystrokeInput):
-            """Send one keystroke (KeyboardEvent.code). Use metaLeft for Win/Cmd.
-
-            One keystroke per step; screenshot to verify before the next input.
-            """
+            """One key. code is a KeyboardEvent code such as KeyA, Digit1, Enter, F11, or ArrowDown. Modifiers are the boolean fields. Ctrl+Alt+Delete is code Delete with ctrlLeft and altLeft. Do not send the letter itself or a chord like ctrl+c."""
             payload = input.model_dump(exclude={"device_id"}, exclude_none=True)
             resolved_id: str | None = None
             try:
@@ -432,13 +557,9 @@ def _register_tools(session: Session) -> None:
             )
             return f"Keystroke sent to {resolved_id}. {VERIFY_NEXT}"
 
-        @mcp.tool(name="tinypilot_mouse_event", annotations=WRITE)
+        @target.tool(name="tinypilot_mouse_event", annotations=WRITE)
         def tinypilot_mouse_event(input: MouseInput):
-            """Mouse move, click, or scroll. Fallback when keyboard/paste cannot reach the target.
-
-            Provide relativeX/Y (0.0-1.0) or pixel_x/y from get_stream_state. Clicks: buttons
-            0 → 1 → 0. Screenshot after each event to verify.
-            """
+            """Absolute mouse only. Prefer relativeX and relativeY as fractions of the screenshot you see, from 0.0 to 1.0. pixel_x and pixel_y are stream pixels from tinypilot_get_stream_state, not pixels measured on a resized image. A click is buttons=1 then buttons=0 at the same point, with no screenshot between them. Right click is buttons=2."""
             resolved_id: str | None = None
             try:
                 client = session.client(input.device_id)
@@ -450,6 +571,7 @@ def _register_tools(session: Session) -> None:
                     "buttons": input.buttons,
                     "verticalWheelDelta": input.verticalWheelDelta,
                     "horizontalWheelDelta": input.horizontalWheelDelta,
+                    "mode": "absolute",
                 }
                 client.mouse_event(payload)
             except ValueError as exc:
@@ -482,6 +604,44 @@ def _register_tools(session: Session) -> None:
             height = state.height if state else None
             coords = format_coord_summary(rel_x, rel_y, width, height)
             return f"Mouse event sent to {resolved_id}. {coords} {VERIFY_NEXT}"
+
+    if "power" in caps:
+
+        @target.tool(name="tinypilot_press_remote_power", annotations=WRITE)
+        def tinypilot_press_remote_power(input: DeviceOverride | None = None):
+            """Send one short press, then poll video for up to 15 seconds. Call this only after the human has asked to power this target on or off. On a running target this asks the operating system to shut down. On a target that is off, this turns it on. Do not call it because video is offline or a screenshot is black. Do not call it again when it returns."""
+            device_id = input.device_id if input else None
+            try:
+                client = session.client(device_id)
+                client.press_remote_power()
+                online, seconds = client.poll_after_power()
+            except ValueError as exc:
+                message = str(exc)
+                log_action(
+                    session.config.action_log,
+                    device_id=device_id,
+                    tool="tinypilot_press_remote_power",
+                    success=False,
+                    detail=message,
+                )
+                return _tool_error(message)
+            except TinyPilotApiError as exc:
+                message = str(exc)
+                log_action(
+                    session.config.action_log,
+                    device_id=device_id or session.active_device_id,
+                    tool="tinypilot_press_remote_power",
+                    success=False,
+                    detail=message,
+                )
+                return _tool_error(message)
+            log_action(
+                session.config.action_log,
+                device_id=client.device_id,
+                tool="tinypilot_press_remote_power",
+                success=True,
+            )
+            return power_result(client.device_id, online, seconds)
 
 
 def run() -> None:

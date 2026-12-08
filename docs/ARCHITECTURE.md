@@ -4,7 +4,7 @@
 
 **Client-side MCP.** `tinypilot-mcp` runs on the user's machine next to the MCP host. It does not run on the TinyPilot appliance.
 
-Requires TinyPilot Pro **3.2.0+**. Auth is a persistent API key from **System → Automation** (`Authorization: Bearer <API_KEY>`).
+Requires TinyPilot Pro **3.5.0+**. Auth is a persistent API key from **System → Automation** (`Authorization: Bearer <API_KEY>`). An API key does not require an Automation License.
 
 ```
 ┌─────────────────────────────────────────────────────────┐
@@ -39,10 +39,9 @@ There is **no central TinyPilot fleet API**. Multiple devices = multiple URLs + 
 | Module | Responsibility |
 |--------|----------------|
 | `config.py` | Load/validate `devices.json`; required `api_key` per device; capability flags |
-| `client.py` | httpx calls to one device's REST API with Bearer API key |
-| `stream_state.py` | Parse `GET /state` (online, resolution) |
-| `coords.py` | Pixel ↔ relative coordinate conversion |
-| `session.py` | Active device, resolve `device_id`, paste wait |
+| `client.py` | Fleet wrapper around `tinypilot-sdk`. HTTP stays in the SDK |
+| `coords.py` | Pixel ↔ relative coordinate conversion for tool replies |
+| `session.py` | Active device, resolve `device_id`. Paste wait is inside the SDK |
 | `errors.py` | Agent-facing error message strings |
 | `action_log.py` | Append-only JSONL audit hook (no paste content, no API keys) |
 | `server.py` | FastMCP registration, instructions, tool handlers |
@@ -57,8 +56,9 @@ There is **no central TinyPilot fleet API**. Multiple devices = multiple URLs + 
 
 | Capability | Tools |
 |------------|-------|
-| `read` | `tinypilot_list_devices`, `tinypilot_get_stream_state`, `tinypilot_capture_screenshot` |
-| `input` | `tinypilot_select_device`, `tinypilot_paste_text`, `tinypilot_send_keystroke`, `tinypilot_mouse_event` |
+| `read` | list, stream state, screenshot, version, network, video settings, latest release, update status, remote power status, LAN monitor |
+| `input` | `tinypilot_select_device`, paste, keystroke, mouse |
+| `power` | `tinypilot_press_remote_power` (off unless `devices.json` lists `power`; requires `read`) |
 
 Tools not in configured capabilities are **not registered**.
 
@@ -73,14 +73,15 @@ Tools not in configured capabilities are **not registered**.
 - Composite workflow tools
 - CMDB, ITSM, runbooks, admin API
 - Host-specific code
-- Pre-3.2.0 ephemeral `POST /api/v1/auth`
+- Pre-3.5.0 devices
+- Changing video settings or starting a firmware update (SDK methods, not tools)
 
 **Linked separately:** tinypilot-ai-agent-skills (workflow; not bundled)
 
 ## Dependencies
 
 - `mcp` — protocol server (FastMCP; `mcp<2`)
-- `httpx` — sync HTTP to TinyPilot (paste wait uses `time.sleep`)
+- `tinypilot-sdk` — HTTP client for one device (`tinypilot-sdk>=1.0,<2`)
 - `pydantic` — config + tool input models
 
 No ORM, no web framework, no CLI beyond `tinypilot-mcp` entry point.

@@ -22,13 +22,13 @@ Instructions for AI agents working on **tinypilot-mcp**. Read [Architecture](doc
 
 - Python 3.11+; `from __future__ import annotations` in library modules
 - Pydantic models for config and tool inputs; flat schemas (no `$ref` / `oneOf`)
-- Sync httpx; paste wait blocks intentionally
+- HTTP goes through `tinypilot-sdk`. Paste wait lives in that package
 - Tools: `tinypilot_*` prefix; annotations on every tool; actionable error strings
 - Log to **stderr** only — stdout is MCP protocol
 - Action log: no paste content, no API keys
 - Tests: `pytest` + `pytest-httpx`; mock HTTP, not hardware
 - Minimum diff; no new dependencies without good reason
-- Target: TinyPilot Pro 3.2.0+ (API keys; no `/api/v1/auth`)
+- Target: TinyPilot Pro 3.5.0+. An API key from System → Automation does not require an Automation License. `devices.json` is a local list of TinyPilots on the MCP host, not a file on the device. `defaults.capabilities` applies to every entry. `power` is off unless that list includes it, and it requires `read`.
 
 ## When changing code
 

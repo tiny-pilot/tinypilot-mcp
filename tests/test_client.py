@@ -1,3 +1,5 @@
+import json
+
 import pytest
 from pytest_httpx import HTTPXMock
 from tinypilot_mcp.client import TinyPilotApiError, TinyPilotClient, TinyPilotOfflineError
@@ -41,9 +43,9 @@ def test_screenshot_offline_204(httpx_mock: HTTPXMock, device, defaults):
         client.capture_screenshot()
 
 
-def test_403_raises_api_key_error(httpx_mock: HTTPXMock, device, defaults):
+def test_401_raises_api_key_error(httpx_mock: HTTPXMock, device, defaults):
     httpx_mock.add_response(
-        url="http://127.0.0.1:48000/api/v1/screenshot", status_code=403
+        url="http://127.0.0.1:48000/api/v1/screenshot", status_code=401
     )
     client = TinyPilotClient(device, defaults)
     with pytest.raises(TinyPilotApiError, match="API key"):
@@ -69,3 +71,95 @@ def test_get_stream_state(httpx_mock: HTTPXMock, device, defaults):
     assert state.online is True
     assert state.width == 1920
     assert state.height == 1080
+
+
+def test_keystroke_maps_left_modifier(httpx_mock: HTTPXMock, device, defaults):
+    httpx_mock.add_response(url="http://127.0.0.1:48000/api/v1/keystroke", status_code=200)
+    TinyPilotClient(device, defaults).send_keystroke(
+        {"code": "KeyA", "ctrlLeft": True, "key": "a"}
+    )
+    body = json.loads(httpx_mock.get_request().content)
+    assert body["code"] == "KeyA"
+    assert body["ctrlLeft"] is True
+    assert "key" not in body
+
+
+def test_mouse_sends_absolute_mode(httpx_mock: HTTPXMock, device, defaults):
+    httpx_mock.add_response(url="http://127.0.0.1:48000/api/v1/mouseEvent", status_code=200)
+    TinyPilotClient(device, defaults).mouse_event(
+        {"relativeX": 0.5, "relativeY": 0.25, "buttons": 0, "mode": "absolute"}
+    )
+    body = json.loads(httpx_mock.get_request().content)
+    assert body["mode"] == "ABSOLUTE"
+    assert body["relativeX"] == 0.5
+
+
+def test_power_404_does_not_ask_for_stream_state(httpx_mock: HTTPXMock, device, defaults):
+    httpx_mock.add_response(
+        url="http://127.0.0.1:48000/api/remotePowerSwitch/press",
+        status_code=404,
+        json={"message": "missing"},
+    )
+    with pytest.raises(TinyPilotApiError, match="No power switch"):
+        TinyPilotClient(device, defaults).press_remote_power()
+    assert httpx_mock.get_requests()[0].url.path.endswith("/press")
+
+
+def test_power_409_does_not_poll(httpx_mock: HTTPXMock, device, defaults):
+    httpx_mock.add_response(
+        url="http://127.0.0.1:48000/api/remotePowerSwitch/press",
+        status_code=409,
+        json={"message": "busy"},
+    )
+    with pytest.raises(TinyPilotApiError, match="Do not press again yet"):
+        TinyPilotClient(device, defaults).press_remote_power()
+
+
+def test_power_500_does_not_mention_usb(httpx_mock: HTTPXMock, device, defaults):
+    httpx_mock.add_response(
+        url="http://127.0.0.1:48000/api/remotePowerSwitch/press",
+        status_code=500,
+        text="hid write failed",
+    )
+    with pytest.raises(TinyPilotApiError, match="may have been sent") as exc:
+        TinyPilotClient(device, defaults).press_remote_power()
+    assert "USB cable" not in str(exc.value)
+
+
+def test_power_timeout_does_not_mention_usb(device, defaults, monkeypatch):
+    def explode(*_args, **_kwargs):
+        from tinypilot_sdk.errors import DeviceUnreachable
+
+        raise DeviceUnreachable("timed out")
+
+    client = TinyPilotClient(device, defaults)
+    monkeypatch.setattr(client._sdk, "press_remote_power", explode)
+    with pytest.raises(TinyPilotApiError, match="may have been sent") as exc:
+        client.press_remote_power()
+    assert "USB cable" not in str(exc.value)
+
+
+def test_poll_stops_early_when_online(device, defaults, monkeypatch):
+    from tinypilot_sdk import StreamState
+
+    monkeypatch.setattr("tinypilot_mcp.client._sleep", lambda _seconds: None)
+    client = TinyPilotClient(device, defaults)
+    calls = {"n": 0}
+
+    def state():
+        calls["n"] += 1
+        return StreamState(online=calls["n"] >= 2, width=1920, height=1080)
+
+    monkeypatch.setattr(client, "get_stream_state", state)
+    online, seconds = client.poll_after_power()
+    assert online == "true"
+    assert seconds == 4
+    assert calls["n"] == 2
+
+
+def test_version(httpx_mock: HTTPXMock, device, defaults):
+    httpx_mock.add_response(
+        url="http://127.0.0.1:48000/api/version",
+        json={"version": "3.5.0"},
+    )
+    assert TinyPilotClient(device, defaults).version() == {"version": "3.5.0"}

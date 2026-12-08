@@ -7,8 +7,8 @@ Host-agnostic MCP server for the [TinyPilot REST API](https://tinypilotkvm.com/p
 ## Requirements
 
 - Python 3.11+
-- TinyPilot Pro **3.2.0 or later** with an [Automation License](https://tinypilotkvm.com/pages/automation)
-- A persistent API key from **System → Automation** on each device (keys work with WebUI user auth enabled)
+- TinyPilot Pro **3.5.0 or later**
+- A persistent API key from **System → Automation** on each device (an API key does not require an Automation License)
 
 ## Quick start
 
@@ -16,7 +16,9 @@ Host-agnostic MCP server for the [TinyPilot REST API](https://tinypilotkvm.com/p
 pip install tinypilot-mcp
 ```
 
-Create a fleet config (edit `base_url`, `api_key`, and device ids):
+The devices file is a JSON file on the computer running this server. It is not stored on the TinyPilot. Each entry is one TinyPilot: an `id`, a `base_url`, and the API key from **System → Automation**. `defaults.capabilities` applies to every entry. The default is screenshots, keys, and mouse. Add `"power"` only when an agent may send one short power press to every TinyPilot in that file.
+
+Create that file (edit `base_url`, `api_key`, and device ids):
 
 ```bash
 curl -sSL https://raw.githubusercontent.com/tiny-pilot/tinypilot-mcp/master/examples/devices.json \
@@ -36,8 +38,8 @@ logs to **stderr** only (stdio MCP transport).
 
 ### Migrating from 0.1.x
 
-1. Upgrade the device to TinyPilot Pro **3.2.0+** and create an API key.
-2. `pip install -U tinypilot-mcp` (0.2.0+).
+1. Upgrade the device to TinyPilot Pro **3.5.0+** and create an API key.
+2. `pip install -U tinypilot-mcp` (1.0.0+). This release calls the `tinypilot-sdk` package.
 3. Add `"api_key": "..."` to every device in `devices.json`.
 4. Restart the MCP server / host.
 
@@ -135,13 +137,21 @@ All tools use the `tinypilot_` prefix. Input tools accept optional `device_id`; 
 | `tinypilot_select_device` | input | Set the active device for subsequent calls |
 | `tinypilot_get_stream_state` | read | Online status + resolution (text only) — not for reading UI |
 | `tinypilot_capture_screenshot` | read | Capture target console; returns JPEG + metadata |
-| `tinypilot_paste_text` | input | Paste text; server waits before returning |
+| `tinypilot_paste_text` | input | Paste text. Returns after the keystrokes have had time to land |
 | `tinypilot_send_keystroke` | input | Send a single keystroke |
-| `tinypilot_mouse_event` | input | Mouse move/click/scroll — relative (0.0–1.0) **or** `pixel_x`/`pixel_y` |
+| `tinypilot_mouse_event` | input | Absolute mouse only. Prefer fractions of the screenshot (`relativeX`/`relativeY`). `pixel_x`/`pixel_y` are stream pixels |
+| `tinypilot_get_version` | read | Pro version |
+| `tinypilot_get_network_status` | read | Network interfaces and addresses |
+| `tinypilot_get_video_settings` | read | Saved video settings. Does not change them |
+| `tinypilot_get_latest_release` | read | Latest Pro release the device knows about |
+| `tinypilot_get_update_status` | read | Update status. Does not start an update |
+| `tinypilot_get_remote_power_status` | read | Whether one relay is connected. Does not say if the target computer is on, and does not press |
+| `tinypilot_lan_monitor` | read | LAN monitor. `view` is `status`, `interfaces`, `devices`, `device`, or `events` |
+| `tinypilot_press_remote_power` | power | One short press, then a poll of up to 15 seconds. Off unless `devices.json` lists `power` |
 
 `tinypilot_get_stream_state` uses the unofficial uStreamer `GET /state` endpoint. Use it for **online status and resolution** (e.g. converting `pixel_x`/`pixel_y` for mouse events). Use **`tinypilot_capture_screenshot`** whenever you need to read the UI, find click targets, or verify an action worked — stream state does not show screen content.
 
-For mouse clicks, call `tinypilot_get_stream_state` for resolution, then pass `pixel_x`/`pixel_y` to `tinypilot_mouse_event` — the server converts to relative coords. Mouse responses echo both relative and pixel positions when resolution is known.
+For mouse clicks, prefer `relativeX` and `relativeY` as fractions of the screenshot you are looking at. Use `pixel_x` and `pixel_y` only for positions already known in stream pixels. A click is `buttons=1` then `buttons=0` at the same point. Mouse is absolute only.
 
 ## Fleet workflow
 
@@ -153,7 +163,7 @@ There is no TinyPilot fleet API. Multiple devices are configured as URLs in `dev
 4. **`tinypilot_capture_screenshot`** — read screen content; verify before and after each input
 5. **Input tools** — paste, keystroke, or mouse (`pixel_x`/`pixel_y` from step 3)
 
-Paste timing is enforced server-side: `tinypilot_paste_text` waits `(100ms × character count) + buffer` before returning. Do not send keystrokes until paste completes.
+`tinypilot_paste_text` returns after the keystrokes have had time to land. `paste_wait_buffer_ms` in `devices.json` is extra time on top of the per-character wait inside the SDK. Do not send keystrokes until paste returns.
 
 MCP hosts load **server instructions** at connect time (observe → act → verify, prefer keyboard over mouse). Input tool responses include a verify-next hint. Install the workflow skill below for full guidance.
 
@@ -165,10 +175,11 @@ Set `defaults.capabilities` in `devices.json` to limit which tools are registere
 
 | Capability | Tools enabled |
 |------------|---------------|
-| `read` | `tinypilot_list_devices`, `tinypilot_get_stream_state`, `tinypilot_capture_screenshot` |
+| `read` | `tinypilot_list_devices`, stream state, screenshot, version, network, video settings, latest release, update status, remote power status, LAN monitor |
 | `input` | `tinypilot_select_device`, `tinypilot_paste_text`, `tinypilot_send_keystroke`, `tinypilot_mouse_event` |
+| `power` | `tinypilot_press_remote_power` |
 
-Default: `["read", "input"]`. Use `["read"]` for read-only diagnostics — input tools are not registered.
+Default: `["read", "input"]`. `power` is off unless you add it, and it requires `read` in the same list. That setting covers every TinyPilot in the file. The press is a short press only. It does not check for a switch first: if none is connected, the device returns an error and the 15-second poll does not run. Use `["read"]` for read-only diagnostics. Video changes, firmware updates, and holding the power button stay in `tinypilot-sdk`. They are not tools.
 
 ## Workflow skill
 
@@ -191,8 +202,11 @@ git clone https://github.com/tiny-pilot/tinypilot-mcp.git
 cd tinypilot-mcp
 python3 -m venv venv
 source venv/bin/activate
+pip install -e ../tinypilot-sdk
 pip install -e ".[dev]"
 pytest -v
+
+`tinypilot-sdk` is not on PyPI yet. The `../tinypilot-sdk` path is the sibling checkout. Once that package is published, `pip install -e ".[dev]"` is enough.
 ```
 
 Published on [PyPI](https://pypi.org/project/tinypilot-mcp/) as `tinypilot-mcp`.

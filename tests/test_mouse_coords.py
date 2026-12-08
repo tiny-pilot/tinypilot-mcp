@@ -4,7 +4,7 @@ import pytest
 
 from tinypilot_mcp.client import TinyPilotApiError
 from tinypilot_mcp.server import MouseInput, _resolve_mouse_coords
-from tinypilot_mcp.stream_state import StreamState
+from tinypilot_sdk import StreamState
 
 
 def test_resolve_mouse_coords_from_pixel() -> None:
