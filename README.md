@@ -16,7 +16,7 @@ Host-agnostic MCP server for the [TinyPilot REST API](https://tinypilotkvm.com/p
 pip install tinypilot-mcp
 ```
 
-The devices file is a JSON file on the computer running this server. It is not stored on the TinyPilot. Each entry is one TinyPilot: an `id`, a `base_url`, and the API key from **System → Automation**. `defaults.capabilities` applies to every entry. The default is screenshots, keys, and mouse. Add `"power"` only when an agent may send one short power press to every TinyPilot in that file.
+The devices file is a JSON file on the computer running this server. It is not stored on the TinyPilot. Each entry is one TinyPilot: an `id`, a `base_url`, and the API key from **System → Automation**. `defaults.capabilities` applies to every entry. The default is screenshots, keys, and mouse. Add `"power"` only when a TinyPilot Remote Power Switch is connected and an agent may send one short press to every TinyPilot in that file.
 
 Create that file (edit `base_url`, `api_key`, and device ids):
 
@@ -149,9 +149,9 @@ All tools use the `tinypilot_` prefix. Input tools accept optional `device_id`; 
 | `tinypilot_get_video_settings` | read | Saved video settings. Does not change them |
 | `tinypilot_get_latest_release` | read | Latest Pro release the device knows about |
 | `tinypilot_get_update_status` | read | Update status. Does not start an update |
-| `tinypilot_get_remote_power_status` | read | Whether one relay is connected. Does not say if the target computer is on, and does not press |
+| `tinypilot_get_remote_power_status` | read | Whether a TinyPilot Remote Power Switch is connected. Does not say if the computer is on, and does not press |
 | `tinypilot_lan_monitor` | read | LAN monitor. `view` is `status`, `interfaces`, `devices`, `device`, or `events` |
-| `tinypilot_press_remote_power` | power | One short press, then a poll of up to 15 seconds. Off unless `devices.json` lists `power` |
+| `tinypilot_press_remote_power` | power | One short press of the computer's power button through a TinyPilot Remote Power Switch, then a poll of up to 15 seconds. Off unless `devices.json` lists `power` |
 
 `tinypilot_get_stream_state` reports whether video is online and the pixel size for mouse coordinates. Use **`tinypilot_capture_screenshot`** to read the screen. Stream state is not a picture.
 
@@ -185,11 +185,11 @@ Set `defaults.capabilities` in `devices.json` to limit which tools are registere
 | `input` | `tinypilot_select_device`, `tinypilot_paste_text`, `tinypilot_send_keystroke`, `tinypilot_click`, `tinypilot_mouse_event` |
 | `power` | `tinypilot_press_remote_power` |
 
-Default: `["read", "input"]`. `power` is off unless you add it, and it requires `read` in the same list. That setting covers every TinyPilot in the file. The press is a short press only. It does not check for a switch first: if none is connected, the device returns an error and the 15-second poll does not run. Use `["read"]` for read-only diagnostics. This server does not change video settings, start a firmware update, or hold the power button.
+Default: `["read", "input"]`. `power` is off unless you add it, and it requires `read` in the same list. That setting covers every TinyPilot in the file. The press is one short press of the computer's power button through a TinyPilot Remote Power Switch. On a running computer that usually asks the operating system to shut down. On a computer that is off, it turns it on. The server does not hold the button. It does not check for a switch first: if none is connected, the tool says so and the 15-second wait does not run. Use `["read"]` for read-only diagnostics. This server does not change video settings or start a firmware update.
 
 ## Safety
 
-**Validate on non-production hardware first.** Tool hints (`readOnlyHint`, `destructiveHint`) are hints for hosts, not a lock. Agents can send real keystrokes, clicks, and mouse events to a physical computer. Leave `power` out of `defaults.capabilities` unless an agent should be able to press the power button on every TinyPilot in the file.
+**Validate on non-production hardware first.** Tool hints (`readOnlyHint`, `destructiveHint`) are hints for hosts, not a lock. Agents can send real keystrokes, clicks, and mouse events to a physical computer. Leave `power` out of `defaults.capabilities` unless a TinyPilot Remote Power Switch is connected and an agent should be able to press that button on every TinyPilot in the file.
 
 ## Development
 

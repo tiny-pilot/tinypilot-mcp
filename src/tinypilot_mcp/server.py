@@ -29,8 +29,8 @@ TinyPilot KVM automation. Use screenshot → act → verify on every step.
 2. Read the target screen only with tinypilot_capture_screenshot. The newest screenshot is the screen. Name only what is visible in it. Do not invent a taskbar, menu, or control that is not in the image. tinypilot_get_stream_state is online or offline, and the pixel size. It is not a picture of the screen.
 3. Prefer paste or a keystroke. Mouse is absolute. Coordinates are fractions of the screenshot, from 0.0 to 1.0, origin top-left. A number above 1 is a pixel of the video frame. Hosts shrink the image, so pixels measured on the resized image miss the real screen.
 4. Click with tinypilot_click. One call moves, presses, and releases. Do not screenshot during that call. tinypilot_mouse_event is for a move, a drag, or a scroll. Scroll amounts are -1, 0, or 1. A later move while the button is still down drags. After paste, after a keystroke, and after a click, screenshot before the next input.
-5. Version, network, video settings, latest release, update status, and LAN monitor describe the TinyPilot box. They do not show the target screen and they do not change the box. tinypilot_get_remote_power_status reports whether one relay is connected (available). It does not say whether the target computer is on, and it does not press.
-6. If tinypilot_press_remote_power is present, call it only after the human has asked to power that target on or off. Do not call it because video is offline or a screenshot is black. It sends one short press and then polls for up to 15 seconds. On a running target that asks the operating system to shut down. On a target that is off, it turns it on. When it returns, follow its text. Do not call it again because the screen is black. If the tool is absent, this server cannot power the target.
+5. Version, network, video settings, latest release, update status, and LAN monitor describe the TinyPilot box. They do not show the target screen and they do not change the box. tinypilot_get_remote_power_status reports whether a TinyPilot Remote Power Switch is connected (available). It does not say whether the target computer is on, and it does not press.
+6. If tinypilot_press_remote_power is present, call it only after the human has asked to power that computer on or off. Do not call it because video is offline or a screenshot is black. It sends one short press on the Remote Power Switch, the same as a short press of the computer's power button, then polls for up to 15 seconds. On a running computer that usually asks the operating system to shut down. On a computer that is off, it turns it on. When it returns, follow its text. Do not call it again because the screen is black. If the tool is absent, this server cannot press the power button.
 7. This server cannot apply video settings, start a firmware update, or hold the power button.
 """
 
@@ -264,9 +264,10 @@ def _format_input_api_error(exc: TinyPilotApiError) -> str:
 
 def power_result(device_id: str, online: str, seconds: int) -> str:
     return (
-        f"Short press sent to {device_id}. Do not press again.\n"
-        "On a running target this asks the operating system to shut down. "
-        "On a target that was off, it is starting.\n"
+        f"Short press sent to the Remote Power Switch on {device_id}. Do not press again.\n"
+        "This is the same as a short press of the computer's power button. "
+        "On a running computer that usually asks the operating system to shut down. "
+        "On a computer that was off, it turns on.\n"
         f"online={online} after {seconds}s.\n"
         "Next: if online, call tinypilot_capture_screenshot once. "
         "If not, call tinypilot_get_stream_state. "
@@ -557,7 +558,7 @@ def _register_tools(session: Session, server: FastMCP | None = None) -> None:
             annotations=READ_ONLY,
         )
         def tinypilot_get_remote_power_status(input: DeviceOverride | None = None):
-            """Whether one power relay is connected to this TinyPilot. available=true means a switch is attached. It does not say whether the target computer is on. This does not press the button."""
+            """Whether a TinyPilot Remote Power Switch is connected. available=true means a switch is attached. It does not say whether the target computer is on. This does not press the button."""
             device_id = input.device_id if input else None
             return _read_json(
                 session,
@@ -760,7 +761,7 @@ def _register_tools(session: Session, server: FastMCP | None = None) -> None:
             annotations=WRITE,
         )
         def tinypilot_press_remote_power(input: DeviceOverride | None = None):
-            """Send one short press, then poll video for up to 15 seconds. Call this only after the human has asked to power this target on or off. On a running target this asks the operating system to shut down. On a target that is off, this turns it on. Do not call it because video is offline or a screenshot is black. Do not call it again when it returns."""
+            """Send one short press on the TinyPilot Remote Power Switch, then watch video for up to 15 seconds. This is the same as a short press of the computer's power button. Call this only after the human has asked to power this computer on or off. On a running computer that usually asks the operating system to shut down. On a computer that is off, this turns it on. Do not call it because video is offline or a screenshot is black. Do not call it again when it returns."""
             device_id = input.device_id if input else None
             try:
                 client = session.client(device_id)

@@ -184,7 +184,7 @@ class TinyPilotClient:
         except _DeviceError as exc:
             if exc.status_code == 404:
                 raise TinyPilotApiError(
-                    f"No power switch is connected to {self.device_id}. Tell the human."
+                    f"No Remote Power Switch is connected to {self.device_id}. Tell the human."
                 ) from exc
             if exc.status_code == 409:
                 raise TinyPilotApiError(

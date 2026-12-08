@@ -149,7 +149,7 @@ def test_power_404_does_not_ask_for_stream_state(httpx_mock: HTTPXMock, device, 
         status_code=404,
         json={"message": "missing"},
     )
-    with pytest.raises(TinyPilotApiError, match="No power switch"):
+    with pytest.raises(TinyPilotApiError, match="No Remote Power Switch"):
         TinyPilotClient(device, defaults).press_remote_power()
     assert httpx_mock.get_requests()[0].url.path.endswith("/press")
 
