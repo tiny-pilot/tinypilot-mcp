@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-import time
-
 from tinypilot_mcp.client import TinyPilotClient
 from tinypilot_mcp.config import AppConfig, DeviceConfig
 from tinypilot_mcp.errors import NO_ACTIVE_DEVICE, unknown_device
@@ -11,6 +9,7 @@ class Session:
     def __init__(self, config: AppConfig) -> None:
         self.config = config
         self.active_device_id: str | None = None
+        self._clients: dict[str, TinyPilotClient] = {}
 
     def valid_ids(self) -> list[str]:
         return [d.id for d in self.config.devices]
@@ -31,15 +30,14 @@ class Session:
 
     def client(self, device_id: str | None = None) -> TinyPilotClient:
         device = self.resolve_device(device_id)
-        return TinyPilotClient(device, self.config.defaults)
-
-    def paste_wait_seconds(self, text: str) -> float:
-        ms = (100 * len(text)) + self.config.defaults.paste_wait_buffer_ms
-        return ms / 1000.0
+        found = self._clients.get(device.id)
+        if found is None:
+            found = TinyPilotClient(device, self.config.defaults)
+            self._clients[device.id] = found
+        return found
 
     def paste_and_wait(
         self, text: str, *, device_id: str | None = None, language: str = "en-US"
     ) -> None:
-        client = self.client(device_id)
-        client.paste(text, language=language)
-        time.sleep(self.paste_wait_seconds(text))
+        # paste() waits. A second sleep here would double that wait.
+        self.client(device_id).paste(text, language=language)

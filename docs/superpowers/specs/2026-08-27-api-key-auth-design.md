@@ -1,8 +1,11 @@
 # Design: TinyPilot REST API key auth (Pro 3.2.0+)
 
-**Date:** 2026-08-27  
-**Status:** Approved for implementation planning  
-**Package:** `tinypilot-mcp`  
+**Date:** 2026-08-27
+
+**Status:** Approved for implementation planning
+
+**Package:** `tinypilot-mcp`
+
 **Breaking change:** Yes (v0.2.0)
 
 ## Context

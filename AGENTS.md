@@ -6,9 +6,9 @@ Instructions for AI agents working on **tinypilot-mcp**. Read [Architecture](doc
 
 - **Client-side MCP** — runs on the user's machine; stdio to MCP host; not on the TinyPilot appliance
 - **Host-agnostic** — stdio only; no Cursor-specific code
-- **Atomic primitives only** — no composite workflow tools (paste+Enter bundles, runbooks)
+- **One tool does one action** — `tinypilot_click` is the click (move, press, and release). Do not add paste-then-Enter bundles or runbooks
 - **Fleet via local config** — no network discovery, no TinyPilot fleet API
-- **Skill is linked, not bundled** — workflow lives in [tinypilot-ai-agent-skills](https://github.com/tiny-pilot/tinypilot-ai-agent-skills)
+- **Server instructions are the agent guidance** — do not point customers at tinypilot-ai-agent-skills until that repo matches this server
 - **Connector is out of scope** — not part of this offering
 
 ## Out of scope (do not add without explicit request)
@@ -22,13 +22,13 @@ Instructions for AI agents working on **tinypilot-mcp**. Read [Architecture](doc
 
 - Python 3.11+; `from __future__ import annotations` in library modules
 - Pydantic models for config and tool inputs; flat schemas (no `$ref` / `oneOf`)
-- Sync httpx; paste wait blocks intentionally
+- The client talks to the device API directly. Paste wait lives in that client
 - Tools: `tinypilot_*` prefix; annotations on every tool; actionable error strings
 - Log to **stderr** only — stdout is MCP protocol
 - Action log: no paste content, no API keys
 - Tests: `pytest` + `pytest-httpx`; mock HTTP, not hardware
 - Minimum diff; no new dependencies without good reason
-- Target: TinyPilot Pro 3.2.0+ (API keys; no `/api/v1/auth`)
+- Target: a TinyPilot Voyager running TinyPilot Pro 3.5.0 or later. An API key from System → API Keys does not require an Automation License. `devices.json` is a local list of TinyPilots on the MCP host, not a file on the device. `defaults.capabilities` applies to every entry. `power` is off unless that list includes it, and it requires `read`.
 
 ## When changing code
 

@@ -1,0 +1,27 @@
+#!/bin/bash
+#
+# Static Application Security Testing plus dependency audit.
+
+set -e
+set -x
+set -u
+
+semgrep scan --config p/python --text
+
+finding_count="$(semgrep scan --config p/python --json --quiet | python3 -c 'import json,sys; print(len(json.load(sys.stdin).get("results", [])))')"
+readonly finding_count
+if (( finding_count > 0 )); then
+  printf 'semgrep reported %s finding(s)\n' "${finding_count}" >&2
+  exit 1
+fi
+
+reqs="$(mktemp)"
+python3 - << 'PY' > "${reqs}"
+import tomllib
+from pathlib import Path
+
+data = tomllib.loads(Path("pyproject.toml").read_text())
+print("\n".join(data["project"]["dependencies"]))
+PY
+pip-audit --requirement "${reqs}"
+rm -f "${reqs}"

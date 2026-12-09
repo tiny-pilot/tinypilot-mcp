@@ -2,9 +2,8 @@ from unittest.mock import MagicMock
 
 import pytest
 
-from tinypilot_mcp.client import TinyPilotApiError
+from tinypilot_mcp.client import StreamState, TinyPilotApiError
 from tinypilot_mcp.server import MouseInput, _resolve_mouse_coords
-from tinypilot_mcp.stream_state import StreamState
 
 
 def test_resolve_mouse_coords_from_pixel() -> None:
@@ -34,6 +33,20 @@ def test_resolve_mouse_coords_from_relative() -> None:
     assert rel_x == 0.25
     assert rel_y == 0.75
     assert state is not None
+
+
+def test_resolve_mouse_coords_treats_large_values_as_pixels() -> None:
+    client = MagicMock()
+    client.get_stream_state.return_value = StreamState(
+        online=True, width=1920, height=1080
+    )
+    mouse_input = MouseInput(relativeX=960, relativeY=540, buttons=0)
+
+    rel_x, rel_y, state = _resolve_mouse_coords(client, mouse_input)
+
+    assert rel_x == pytest.approx(0.5)
+    assert rel_y == pytest.approx(0.5)
+    assert state.width == 1920
 
 
 def test_resolve_mouse_coords_rejects_both() -> None:

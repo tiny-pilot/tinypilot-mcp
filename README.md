@@ -1,14 +1,12 @@
 # tinypilot-mcp
 
-Host-agnostic MCP server for the [TinyPilot REST API](https://tinypilotkvm.com/pages/tinypilot-rest-api). Exposes fleet-aware KVM primitives for AI agent builders.
-
-**Client-side:** runs on your machine next to Cursor (or other MCP hosts). Calls TinyPilot devices over the network.
+MCP server for the [TinyPilot REST API](https://tinypilotkvm.com/pages/tinypilot-rest-api). It runs on your computer and connects to your TinyPilot devices.
 
 ## Requirements
 
 - Python 3.11+
-- TinyPilot Pro **3.2.0 or later** with an [Automation License](https://tinypilotkvm.com/pages/automation)
-- A persistent API key from **System → Automation** on each device (keys work with WebUI user auth enabled)
+- A TinyPilot Voyager running TinyPilot Pro **3.5.0 or later**
+- An API key from **System → API Keys** on each device.
 
 ## Quick start
 
@@ -16,7 +14,9 @@ Host-agnostic MCP server for the [TinyPilot REST API](https://tinypilotkvm.com/p
 pip install tinypilot-mcp
 ```
 
-Create a fleet config (edit `base_url`, `api_key`, and device ids):
+The devices file is a JSON file on the computer running this server. It is not stored on the TinyPilot. Each entry is one TinyPilot: an `id`, a `base_url`, and the API key from **System → API Keys**. `defaults.capabilities` applies to every entry. The default is screenshots, keys, and clicks. Add `"power"` only when a TinyPilot Remote Power Switch is connected. That setting covers every Voyager in the file. The short press acts on the computer's power button.
+
+Create that file (edit `base_url`, `api_key`, and device ids):
 
 ```bash
 curl -sSL https://raw.githubusercontent.com/tiny-pilot/tinypilot-mcp/master/examples/devices.json \
@@ -24,26 +24,23 @@ curl -sSL https://raw.githubusercontent.com/tiny-pilot/tinypilot-mcp/master/exam
 chmod 600 ~/tinypilot-devices.json
 ```
 
-Create an API key on each device under **System → Automation**, set `api_key` in
+Create an API key on each device under **System → API Keys**, set `api_key` in
 the config, and keep that file out of git.
 
-Wire it into your MCP host — see [MCP host setup](#mcp-host-setup). Set
-`TINYPILOT_DEVICES` to the **absolute path** of your `devices.json`. The server
-logs to **stderr** only (stdio MCP transport).
+Wire it into your MCP host — see [MCP host setup](#mcp-host-setup). Set `TINYPILOT_DEVICES` to the absolute path of your `devices.json`.
 
-**No global install?** Use `uvx tinypilot-mcp` as the MCP `command` with
-`"args": ["tinypilot-mcp"]`.
+Stock devices use a self-signed certificate. The example sets `verify_ssl` to false. Set it to true only when the device certificate is signed by a CA this computer trusts.
 
-### Migrating from 0.1.x
+### Upgrading from 0.2
 
-1. Upgrade the device to TinyPilot Pro **3.2.0+** and create an API key.
-2. `pip install -U tinypilot-mcp` (0.2.0+).
-3. Add `"api_key": "..."` to every device in `devices.json`.
-4. Restart the MCP server / host.
+1. Upgrade the Voyager to TinyPilot Pro **3.5.0 or later** and create an API key under **System → API Keys**. No Automation License is required.
+2. `pip install -U tinypilot-mcp` (1.0.0).
+3. Put `api_key` on every device. Mouse is absolute only. Power is off unless `defaults.capabilities` includes `"power"`.
+4. Restart the MCP server.
 
 ## MCP host setup
 
-Use `tinypilot-mcp` (after `pip install`) or `uvx` with `args: ["tinypilot-mcp"]`. Set `TINYPILOT_DEVICES` to your config path.
+After `pip install`, the command is `tinypilot-mcp` with no args. Without a global install, the command is `uvx` and the args are `["tinypilot-mcp"]`. Do not put `tinypilot-mcp` in both. Set `TINYPILOT_DEVICES` to the absolute path of your devices file.
 
 ### Cursor
 
@@ -133,31 +130,40 @@ All tools use the `tinypilot_` prefix. Input tools accept optional `device_id`; 
 |------|--------|-------------|
 | `tinypilot_list_devices` | read | List devices from local config (no network call) |
 | `tinypilot_select_device` | input | Set the active device for subsequent calls |
-| `tinypilot_get_stream_state` | read | Online status + resolution (text only) — not for reading UI |
+| `tinypilot_get_stream_state` | read | Online status and resolution. Not a picture of the screen |
 | `tinypilot_capture_screenshot` | read | Capture target console; returns JPEG + metadata |
-| `tinypilot_paste_text` | input | Paste text; server waits before returning |
+| `tinypilot_paste_text` | input | Paste text. Returns after the keystrokes have had time to land |
 | `tinypilot_send_keystroke` | input | Send a single keystroke |
-| `tinypilot_mouse_event` | input | Mouse move/click/scroll — relative (0.0–1.0) **or** `pixel_x`/`pixel_y` |
+| `tinypilot_click` | input | One click. Fractions of the screenshot. The server moves, presses, and releases |
+| `tinypilot_mouse_event` | input | Move, drag, or scroll. Scroll amounts are -1, 0, or 1. A normal click is `tinypilot_click` |
+| `tinypilot_get_version` | read | Pro version |
+| `tinypilot_get_network_status` | read | Network interfaces and addresses |
+| `tinypilot_get_video_settings` | read | Saved video settings. Does not change them |
+| `tinypilot_get_latest_release` | read | Latest Pro release the device knows about |
+| `tinypilot_get_update_status` | read | Update status. Does not start an update |
+| `tinypilot_get_remote_power_status` | read | Whether a TinyPilot Remote Power Switch is connected. Does not say if the computer is on, and does not press |
+| `tinypilot_lan_monitor` | read | LAN monitor. `view` is `status`, `interfaces`, `devices`, `device`, or `events` |
+| `tinypilot_press_remote_power` | power | One short press of the computer's power button through a TinyPilot Remote Power Switch, then a poll of up to 15 seconds. Off unless `devices.json` lists `power` |
 
-`tinypilot_get_stream_state` uses the unofficial uStreamer `GET /state` endpoint. Use it for **online status and resolution** (e.g. converting `pixel_x`/`pixel_y` for mouse events). Use **`tinypilot_capture_screenshot`** whenever you need to read the UI, find click targets, or verify an action worked — stream state does not show screen content.
+`tinypilot_get_stream_state` reports whether video is online and the pixel size for mouse coordinates. Use **`tinypilot_capture_screenshot`** to read the screen. Stream state is not a picture.
 
-For mouse clicks, call `tinypilot_get_stream_state` for resolution, then pass `pixel_x`/`pixel_y` to `tinypilot_mouse_event` — the server converts to relative coords. Mouse responses echo both relative and pixel positions when resolution is known.
+For a click, call `tinypilot_click` with `relativeX` and `relativeY` as fractions of the screenshot, origin top-left. A number above 1 is a pixel of the video frame. The server moves, presses, and releases in that one call. `tinypilot_mouse_event` is for a move, a drag, or a scroll.
 
 ## Fleet workflow
 
-There is no TinyPilot fleet API. Multiple devices are configured as URLs in `devices.json`. A typical agent loop:
+Multiple devices are entries in `devices.json`. A typical agent loop:
 
 1. **`tinypilot_list_devices`** — show configured ids, labels, aliases, and active device
 2. **`tinypilot_select_device`** — pick the target by `device_id` (required before input)
-3. **`tinypilot_get_stream_state`** — check online + resolution (not for reading UI)
-4. **`tinypilot_capture_screenshot`** — read screen content; verify before and after each input
-5. **Input tools** — paste, keystroke, or mouse (`pixel_x`/`pixel_y` from step 3)
+3. **`tinypilot_capture_screenshot`** — read the screen. The newest screenshot is what is on the display
+4. **Input** — paste or a keystroke for text. `tinypilot_click` for a click, using fractions of that screenshot
+5. **`tinypilot_capture_screenshot`** again before the next input
 
-Paste timing is enforced server-side: `tinypilot_paste_text` waits `(100ms × character count) + buffer` before returning. Do not send keystrokes until paste completes.
+`tinypilot_get_stream_state` says whether video is online and the pixel size. It is not a picture.
 
-MCP hosts load **server instructions** at connect time (observe → act → verify, prefer keyboard over mouse). Input tool responses include a verify-next hint. Install the workflow skill below for full guidance.
+`tinypilot_paste_text` returns after the keystrokes have had time to land. The server waits about 0.1 seconds per character, plus `paste_wait_buffer_ms` from `devices.json`. Do not send a keystroke until paste returns. Screenshot, then press Enter if the text should be submitted.
 
-Screenshots are saved to `{output_dir}/screenshots/{device_id}-{timestamp}.jpg`. Actions are logged to `{output_dir}/actions.jsonl`.
+Screenshots are saved to `{output_dir}/screenshots/{device_id}-{timestamp}.jpg`. Actions are logged to `{output_dir}/actions.jsonl`. Set `output_dir` to an absolute path. A relative path is resolved from wherever the MCP host started the server, which is often not your home directory.
 
 ## Capability tiers
 
@@ -165,22 +171,15 @@ Set `defaults.capabilities` in `devices.json` to limit which tools are registere
 
 | Capability | Tools enabled |
 |------------|---------------|
-| `read` | `tinypilot_list_devices`, `tinypilot_get_stream_state`, `tinypilot_capture_screenshot` |
-| `input` | `tinypilot_select_device`, `tinypilot_paste_text`, `tinypilot_send_keystroke`, `tinypilot_mouse_event` |
+| `read` | `tinypilot_list_devices`, stream state, screenshot, version, network, video settings, latest release, update status, remote power status, LAN monitor |
+| `input` | `tinypilot_select_device`, `tinypilot_paste_text`, `tinypilot_send_keystroke`, `tinypilot_click`, `tinypilot_mouse_event` |
+| `power` | `tinypilot_press_remote_power` |
 
-Default: `["read", "input"]`. Use `["read"]` for read-only diagnostics — input tools are not registered.
-
-## Workflow skill
-
-Install the companion skill for observe → act → verify guidance:
-
-**[tinypilot-ai-agent-skills](https://github.com/tiny-pilot/tinypilot-ai-agent-skills)**
-
-This MCP server provides execution primitives; the skill teaches agents how to use them safely across a fleet.
+Default: `["read", "input"]`. `power` is off unless you add it, and it requires `read` in the same list. That setting covers every TinyPilot in the file. The press is one short press of the computer's power button through a TinyPilot Remote Power Switch. On a running computer that usually asks the operating system to shut down. On a computer that is off, it turns it on. The server does not hold the button. It does not check for a switch first: if none is connected, the tool says so and the 15-second wait does not run. Use `["read"]` for read-only diagnostics.
 
 ## Safety
 
-**Validate on non-production hardware first.** MCP tool annotations (`readOnlyHint`, `destructiveHint`) are hints for hosts, not security guarantees. Agents can send real keystrokes and mouse events to physical targets. Use capability tiers and the workflow skill to limit blast radius.
+**Validate on non-production hardware first.** Agents can send real keystrokes, clicks, and mouse events to a physical computer. Leave `power` out of `defaults.capabilities` unless a TinyPilot Remote Power Switch is connected and an agent should be able to send that short press for every Voyager in the file.
 
 ## Development
 

@@ -5,12 +5,19 @@ import os
 from pathlib import Path
 from typing import Literal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
-Capability = Literal["read", "input"]
+Capability = Literal["read", "input", "power"]
 
 
 class DeviceConfig(BaseModel):
+    @model_validator(mode="before")
+    @classmethod
+    def capabilities_belong_under_defaults(cls, data):
+        if isinstance(data, dict) and "capabilities" in data:
+            raise ValueError("capabilities belong under defaults, not on a device")
+        return data
+
     id: str
     base_url: str
     api_key: str
@@ -31,6 +38,8 @@ class DefaultsConfig(BaseModel):
     def non_empty(cls, v: list[Capability]) -> list[Capability]:
         if not v:
             raise ValueError("capabilities must not be empty")
+        if "power" in v and "read" not in v:
+            raise ValueError("power requires read")
         return v
 
 

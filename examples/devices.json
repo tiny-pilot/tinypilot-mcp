@@ -1,18 +1,17 @@
 {
   "defaults": {
-    "verify_ssl": true,
+    "verify_ssl": false,
     "timeout_seconds": 30,
     "paste_wait_buffer_ms": 1000,
     "capabilities": ["read", "input"]
   },
   "devices": [
     {
-      "id": "demo-01",
-      "base_url": "http://127.0.0.1:48000",
+      "id": "lab",
+      "base_url": "https://tinypilot.local",
       "api_key": "YOUR_API_KEY",
-      "label": "Demo TinyPilot",
-      "aliases": ["demo", "tinypilot.local"]
+      "label": "Lab TinyPilot"
     }
   ],
-  "output_dir": "./data"
+  "output_dir": "/absolute/path/to/tinypilot-data"
 }
