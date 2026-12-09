@@ -1,0 +1,70 @@
+version: 2.1
+
+# CircleCI for tinypilot-mcp. Jobs mirror the Dashboard gates that apply
+# to this package (whitespace, tests, Ruff, SAST, pip-audit).
+# Dashboard's ShellCheck and JavaScript jobs are omitted: this repo has
+# no shell scripts and no JavaScript.
+
+executors:
+  ubuntu:
+    docker:
+      - image: cimg/base:2024.02
+  python:
+    docker:
+      - image: cimg/python:3.12
+
+jobs:
+  check_whitespace:
+    executor: ubuntu
+    steps:
+      - checkout
+      - run:
+          name: Check for trailing whitespace
+          command: ./dev-scripts/check-trailing-whitespace
+      - run:
+          name: Check that all text files end in a trailing newline
+          command: ./dev-scripts/check-trailing-newline
+
+  check_python:
+    executor: python
+    steps:
+      - checkout
+      - run:
+          name: Install Python requirements
+          command: |
+            python3 -m venv venv
+            . venv/bin/activate
+            pip install --upgrade pip
+            pip install -e ".[dev]"
+      - run:
+          name: Run check script
+          command: |
+            . venv/bin/activate
+            ./dev-scripts/check-python
+
+  check_security:
+    executor: python
+    steps:
+      - checkout
+      - run:
+          name: Create virtual environment
+          command: python3 -m venv venv
+      - run:
+          name: Install requirements
+          command: |
+            . venv/bin/activate
+            pip install --upgrade pip
+            pip install -e ".[dev]"
+            pip install 'semgrep==1.163.0' 'pip-audit>=2.7,<3.0'
+      - run:
+          name: Run Static Application Security Testing (SAST)
+          command: |
+            . venv/bin/activate
+            ./dev-scripts/check-security
+
+workflows:
+  test:
+    jobs:
+      - check_whitespace
+      - check_python
+      - check_security

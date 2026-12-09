@@ -12,7 +12,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-dev = ["pytest>=8.0", "pytest-httpx>=0.35.0"]
+dev = ["pytest>=8.0", "pytest-httpx>=0.35.0", "ruff==0.15.13"]
 
 [project.scripts]
 tinypilot-mcp = "tinypilot_mcp.__main__:main"

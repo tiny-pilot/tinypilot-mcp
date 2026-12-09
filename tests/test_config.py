@@ -1,6 +1,5 @@
-import os
 import pytest
-from tinypilot_mcp.config import DefaultsConfig, load_config, AppConfig
+from tinypilot_mcp.config import DefaultsConfig, load_config
 
 def test_load_config_from_path(sample_devices_json):
     cfg = load_config(sample_devices_json)
