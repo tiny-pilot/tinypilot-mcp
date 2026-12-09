@@ -5,7 +5,7 @@ MCP server for the [TinyPilot REST API](https://tinypilotkvm.com/pages/tinypilot
 ## Requirements
 
 - Python 3.11+
-- A TinyPilot Voyager running **3.5.0 or later**
+- A TinyPilot Voyager running TinyPilot Pro **3.5.0 or later**
 - An API key from **System → API Keys** on each device.
 
 ## Quick start
@@ -33,7 +33,7 @@ Stock devices use a self-signed certificate. The example sets `verify_ssl` to fa
 
 ### Upgrading from 0.2
 
-1. Upgrade the Voyager to **3.5.0 or later** and create an API key under **System → API Keys**. No Automation License is required.
+1. Upgrade the Voyager to TinyPilot Pro **3.5.0 or later** and create an API key under **System → API Keys**. No Automation License is required.
 2. `pip install -U tinypilot-mcp` (1.0.0).
 3. Put `api_key` on every device. Mouse is absolute only. Power is off unless `defaults.capabilities` includes `"power"`.
 4. Restart the MCP server.

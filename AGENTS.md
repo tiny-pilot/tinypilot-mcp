@@ -28,7 +28,7 @@ Instructions for AI agents working on **tinypilot-mcp**. Read [Architecture](doc
 - Action log: no paste content, no API keys
 - Tests: `pytest` + `pytest-httpx`; mock HTTP, not hardware
 - Minimum diff; no new dependencies without good reason
-- Target: a TinyPilot Voyager running 3.5.0 or later. An API key from System → API Keys does not require an Automation License. `devices.json` is a local list of TinyPilots on the MCP host, not a file on the device. `defaults.capabilities` applies to every entry. `power` is off unless that list includes it, and it requires `read`.
+- Target: a TinyPilot Voyager running TinyPilot Pro 3.5.0 or later. An API key from System → API Keys does not require an Automation License. `devices.json` is a local list of TinyPilots on the MCP host, not a file on the device. `defaults.capabilities` applies to every entry. `power` is off unless that list includes it, and it requires `read`.
 
 ## When changing code
 
