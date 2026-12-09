@@ -14,7 +14,7 @@ MCP server for the [TinyPilot REST API](https://tinypilotkvm.com/pages/tinypilot
 pip install tinypilot-mcp
 ```
 
-The devices file is a JSON file on the computer running this server. It is not stored on the TinyPilot. Each entry is one TinyPilot: an `id`, a `base_url`, and the API key from **System → API Keys**. `defaults.capabilities` applies to every entry. The default is screenshots, keys, and clicks. Add `"power"` only when a TinyPilot Remote Power Switch is connected and an agent may send one short press to every TinyPilot in that file.
+The devices file is a JSON file on the computer running this server. It is not stored on the TinyPilot. Each entry is one TinyPilot: an `id`, a `base_url`, and the API key from **System → API Keys**. `defaults.capabilities` applies to every entry. The default is screenshots, keys, and clicks. Add `"power"` only when a TinyPilot Remote Power Switch is connected. That setting covers every Voyager in the file. The short press acts on the computer's power button.
 
 Create that file (edit `base_url`, `api_key`, and device ids):
 
@@ -179,7 +179,7 @@ Default: `["read", "input"]`. `power` is off unless you add it, and it requires 
 
 ## Safety
 
-**Validate on non-production hardware first.** Agents can send real keystrokes, clicks, and mouse events to a physical computer. Leave `power` out of `defaults.capabilities` unless a TinyPilot Remote Power Switch is connected and an agent should be able to press that button on every TinyPilot in the file.
+**Validate on non-production hardware first.** Agents can send real keystrokes, clicks, and mouse events to a physical computer. Leave `power` out of `defaults.capabilities` unless a TinyPilot Remote Power Switch is connected and an agent should be able to send that short press for every Voyager in the file.
 
 ## Development
 
