@@ -6,7 +6,7 @@ MCP server for the [TinyPilot REST API](https://tinypilotkvm.com/pages/tinypilot
 
 - Python 3.11+
 - TinyPilot Pro **3.5.0 or later**
-- An API key from **System → Automation** on each device. An API key does not require an Automation License.
+- An API key from **System → Automation** on each device. If you previously paid for an Automation License, you only need an API key now.
 
 ## Quick start
 
@@ -33,7 +33,7 @@ Stock devices use a self-signed certificate. The example sets `verify_ssl` to fa
 
 ### Upgrading from 0.2
 
-1. Upgrade the device to TinyPilot Pro **3.5.0+** and create an API key under **System → Automation**.
+1. Upgrade the device to TinyPilot Pro **3.5.0+** and create an API key under **System → Automation**. If you previously paid for an Automation License, you only need that key.
 2. `pip install -U tinypilot-mcp` (1.0.0).
 3. Put `api_key` on every device. Mouse is absolute only. Power is off unless `defaults.capabilities` includes `"power"`.
 4. Restart the MCP server.
