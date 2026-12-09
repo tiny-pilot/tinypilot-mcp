@@ -138,7 +138,7 @@ All tools use the `tinypilot_` prefix. Input tools accept optional `device_id`; 
 |------|--------|-------------|
 | `tinypilot_list_devices` | read | List devices from local config (no network call) |
 | `tinypilot_select_device` | input | Set the active device for subsequent calls |
-| `tinypilot_get_stream_state` | read | Online status + resolution (text only) — not for reading UI |
+| `tinypilot_get_stream_state` | read | Online status and resolution. Not a picture of the screen |
 | `tinypilot_capture_screenshot` | read | Capture target console; returns JPEG + metadata |
 | `tinypilot_paste_text` | input | Paste text. Returns after the keystrokes have had time to land |
 | `tinypilot_send_keystroke` | input | Send a single keystroke |
@@ -156,6 +156,8 @@ All tools use the `tinypilot_` prefix. Input tools accept optional `device_id`; 
 `tinypilot_get_stream_state` reports whether video is online and the pixel size for mouse coordinates. Use **`tinypilot_capture_screenshot`** to read the screen. Stream state is not a picture.
 
 For a click, call `tinypilot_click` with `relativeX` and `relativeY` as fractions of the screenshot, origin top-left. A number above 1 is a pixel of the video frame. The server moves, presses, and releases in that one call. `tinypilot_mouse_event` is for a move, a drag, or a scroll.
+
+List, select, video status, the box reads, LAN monitor, and the power press return that text and the same facts as structured data. Paste, a keystroke, a click, and a mouse move return a short sentence. The screenshot returns the JPEG.
 
 ## Fleet workflow
 

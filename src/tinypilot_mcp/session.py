@@ -9,6 +9,7 @@ class Session:
     def __init__(self, config: AppConfig) -> None:
         self.config = config
         self.active_device_id: str | None = None
+        self._clients: dict[str, TinyPilotClient] = {}
 
     def valid_ids(self) -> list[str]:
         return [d.id for d in self.config.devices]
@@ -29,7 +30,11 @@ class Session:
 
     def client(self, device_id: str | None = None) -> TinyPilotClient:
         device = self.resolve_device(device_id)
-        return TinyPilotClient(device, self.config.defaults)
+        found = self._clients.get(device.id)
+        if found is None:
+            found = TinyPilotClient(device, self.config.defaults)
+            self._clients[device.id] = found
+        return found
 
     def paste_and_wait(
         self, text: str, *, device_id: str | None = None, language: str = "en-US"

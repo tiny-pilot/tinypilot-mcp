@@ -175,6 +175,17 @@ def test_power_500_does_not_mention_usb(httpx_mock: HTTPXMock, device, defaults)
     assert "USB cable" not in str(exc.value)
 
 
+def test_tls_error_says_to_set_verify_ssl_false(httpx_mock: HTTPXMock, device, defaults):
+    import httpx
+
+    httpx_mock.add_exception(
+        httpx.ConnectError("[SSL: CERTIFICATE_VERIFY_FAILED] certificate verify failed")
+    )
+    with pytest.raises(TinyPilotApiError, match="verify_ssl to false") as exc:
+        TinyPilotClient(device, defaults).get_stream_state()
+    assert "CA file" not in str(exc.value)
+
+
 def test_power_timeout_does_not_mention_usb(httpx_mock: HTTPXMock, device, defaults):
     import httpx
 

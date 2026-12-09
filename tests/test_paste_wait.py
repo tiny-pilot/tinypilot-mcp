@@ -2,6 +2,12 @@ from tinypilot_mcp.config import load_config
 from tinypilot_mcp.session import Session
 
 
+def test_session_reuses_one_client_per_device(sample_devices_json):
+    session = Session(load_config(sample_devices_json))
+    session.select_device("lab-01")
+    assert session.client() is session.client()
+
+
 def test_paste_buffer_reaches_the_client(sample_devices_json):
     cfg = load_config(sample_devices_json)
     session = Session(cfg)

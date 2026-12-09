@@ -87,42 +87,16 @@ class KeystrokeInput(DeviceOverride):
     metaRight: bool = False
 
 
-class MouseInput(DeviceOverride):
+class PointerInput(DeviceOverride):
     relativeX: float | None = Field(
         default=None,
         ge=0.0,
-        description="X as a fraction 0.0-1.0 of the screenshot, or a video-frame pixel if above 1. Omit if using pixel_x/pixel_y.",
+        description="X as a fraction 0.0-1.0 of the screenshot, origin top-left, or a video-frame pixel if above 1. Omit when using pixel_x and pixel_y.",
     )
     relativeY: float | None = Field(
         default=None,
         ge=0.0,
-        description="Y as a fraction 0.0-1.0 of the screenshot, origin top, or a video-frame pixel if above 1. Omit if using pixel_x/pixel_y.",
-    )
-    pixel_x: int | None = Field(
-        default=None,
-        ge=0,
-        description="Pixel X from stream resolution (tinypilot_get_stream_state). Use with pixel_y.",
-    )
-    pixel_y: int | None = Field(
-        default=None,
-        ge=0,
-        description="Pixel Y from stream resolution (tinypilot_get_stream_state). Use with pixel_x.",
-    )
-    buttons: int = Field(description="MouseEvent.buttons bitmask")
-    verticalWheelDelta: int = 0
-    horizontalWheelDelta: int = 0
-
-
-class ClickInput(DeviceOverride):
-    relativeX: float | None = Field(
-        default=None,
-        ge=0.0,
-        description="X as a fraction 0.0-1.0 of the screenshot, or a video-frame pixel if above 1.",
-    )
-    relativeY: float | None = Field(
-        default=None,
-        ge=0.0,
-        description="Y as a fraction 0.0-1.0 of the screenshot, origin top, or a video-frame pixel if above 1.",
+        description="Y as a fraction 0.0-1.0 of the screenshot, origin top-left, or a video-frame pixel if above 1. Omit when using pixel_x and pixel_y.",
     )
     pixel_x: int | None = Field(
         default=None,
@@ -134,6 +108,15 @@ class ClickInput(DeviceOverride):
         ge=0,
         description="Pixel Y of the video frame. Use with pixel_x.",
     )
+
+
+class MouseInput(PointerInput):
+    buttons: int = Field(description="MouseEvent.buttons bitmask")
+    verticalWheelDelta: int = 0
+    horizontalWheelDelta: int = 0
+
+
+class ClickInput(PointerInput):
     button: Literal[1, 2, 4] = Field(
         default=1,
         description="1 is left, 2 is right, 4 is middle.",
@@ -166,7 +149,7 @@ def _format_stream_state(state: StreamState, device_id: str) -> str:
 
 
 def _resolve_mouse_coords(
-    client: TinyPilotClient, mouse_input: MouseInput | ClickInput
+    client: TinyPilotClient, mouse_input: PointerInput
 ) -> tuple[float, float, StreamState | None]:
     has_relative = mouse_input.relativeX is not None and mouse_input.relativeY is not None
     has_pixel = mouse_input.pixel_x is not None and mouse_input.pixel_y is not None
@@ -428,7 +411,7 @@ def _register_tools(session: Session, server: FastMCP | None = None) -> None:
             annotations=READ_ONLY,
         )
         def tinypilot_capture_screenshot(input: DeviceOverride | None = None):
-            """JPEG of the target screen. This is the only way to read the UI. Call it before deciding where to click, and after paste, a keystroke, or a mouse button-up."""
+            """JPEG of the target screen. This is the only way to read the UI. Call it before deciding where to click, and after paste, a keystroke, or a click."""
             device_id = input.device_id if input else None
             try:
                 client = session.client(device_id)
@@ -719,7 +702,6 @@ def _register_tools(session: Session, server: FastMCP | None = None) -> None:
                     "buttons": input.buttons,
                     "verticalWheelDelta": input.verticalWheelDelta,
                     "horizontalWheelDelta": input.horizontalWheelDelta,
-                    "mode": "absolute",
                 }
                 client.mouse_event(payload)
             except ValueError as exc:

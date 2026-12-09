@@ -69,6 +69,13 @@ class TinyPilotClient:
             else defaults.timeout_seconds
         )
         self._paste_buffer_ms = defaults.paste_wait_buffer_ms
+        self._http = httpx.Client(
+            base_url=self._base_url,
+            verify=self._verify,
+            timeout=self._timeout,
+            follow_redirects=False,
+            headers={"Authorization": f"Bearer {self._device.api_key}"},
+        )
 
     @property
     def device_id(self) -> str:
@@ -305,18 +312,7 @@ class TinyPilotClient:
         params: dict[str, str] | None = None,
     ) -> httpx.Response:
         try:
-            with httpx.Client(
-                verify=self._verify,
-                timeout=self._timeout,
-                follow_redirects=False,
-                headers={"Authorization": f"Bearer {self._device.api_key}"},
-            ) as http:
-                response = http.request(
-                    method,
-                    f"{self._base_url}{path}",
-                    json=json,
-                    params=params,
-                )
+            response = self._http.request(method, path, json=json, params=params)
         except httpx.TransportError as exc:
             raise _Unreachable(str(exc)) from exc
         if response.status_code >= 300:
@@ -346,7 +342,7 @@ class TinyPilotClient:
             lowered = exc.message.lower()
             if "certificate" in lowered or "ssl" in lowered or "tls" in lowered:
                 message += (
-                    " A human must set verify_ssl to false, or to a CA file, for this device."
+                    " A human must set verify_ssl to false for this device."
                 )
             return TinyPilotApiError(message)
         return TinyPilotApiError(
