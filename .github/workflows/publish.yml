@@ -4,6 +4,10 @@ on:
   release:
     types: [published]
   workflow_dispatch:
+  push:
+    branches: [master]
+    paths:
+      - .github/workflows/publish.yml
 
 jobs:
   pypi-publish:
@@ -34,7 +38,7 @@ jobs:
   mcp-registry:
     name: Publish to the MCP Registry
     needs: pypi-publish
-    if: github.event_name == 'workflow_dispatch' || needs.pypi-publish.result == 'success'
+    if: needs.pypi-publish.result == 'success' || needs.pypi-publish.result == 'skipped'
     runs-on: ubuntu-latest
     permissions:
       id-token: write
