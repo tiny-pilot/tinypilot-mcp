@@ -6,7 +6,7 @@ MCP server for the [TinyPilot REST API](https://tinypilotkvm.com/pages/tinypilot
 
 - Python 3.11+
 - TinyPilot Pro **3.5.0 or later**
-- An API key from **System → API keys** on each device.
+- An API key from **System → API Keys** on each device.
 
 ## Quick start
 
@@ -14,7 +14,7 @@ MCP server for the [TinyPilot REST API](https://tinypilotkvm.com/pages/tinypilot
 pip install tinypilot-mcp
 ```
 
-The devices file is a JSON file on the computer running this server. It is not stored on the TinyPilot. Each entry is one TinyPilot: an `id`, a `base_url`, and the API key from **System → API keys**. `defaults.capabilities` applies to every entry. The default is screenshots, keys, and clicks. Add `"power"` only when a TinyPilot Remote Power Switch is connected and an agent may send one short press to every TinyPilot in that file.
+The devices file is a JSON file on the computer running this server. It is not stored on the TinyPilot. Each entry is one TinyPilot: an `id`, a `base_url`, and the API key from **System → API Keys**. `defaults.capabilities` applies to every entry. The default is screenshots, keys, and clicks. Add `"power"` only when a TinyPilot Remote Power Switch is connected and an agent may send one short press to every TinyPilot in that file.
 
 Create that file (edit `base_url`, `api_key`, and device ids):
 
@@ -24,7 +24,7 @@ curl -sSL https://raw.githubusercontent.com/tiny-pilot/tinypilot-mcp/master/exam
 chmod 600 ~/tinypilot-devices.json
 ```
 
-Create an API key on each device under **System → API keys**, set `api_key` in
+Create an API key on each device under **System → API Keys**, set `api_key` in
 the config, and keep that file out of git.
 
 Wire it into your MCP host — see [MCP host setup](#mcp-host-setup). Set `TINYPILOT_DEVICES` to the absolute path of your `devices.json`.
@@ -33,7 +33,7 @@ Stock devices use a self-signed certificate. The example sets `verify_ssl` to fa
 
 ### Upgrading from 0.2
 
-1. Upgrade the device to TinyPilot Pro **3.5.0+** and create an API key under **System → API keys**. No Automation License is required.
+1. Upgrade the device to TinyPilot Pro **3.5.0+** and create an API key under **System → API Keys**. No Automation License is required.
 2. `pip install -U tinypilot-mcp` (1.0.0).
 3. Put `api_key` on every device. Mouse is absolute only. Power is off unless `defaults.capabilities` includes `"power"`.
 4. Restart the MCP server.

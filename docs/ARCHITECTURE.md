@@ -4,7 +4,7 @@
 
 **Client-side MCP.** `tinypilot-mcp` runs on the user's machine next to the MCP host. It does not run on the TinyPilot appliance.
 
-Requires TinyPilot Pro **3.5.0+**. Auth is a persistent API key from **System → API keys** (`Authorization: Bearer <API_KEY>`). An API key does not require an Automation License.
+Requires TinyPilot Pro **3.5.0+**. Auth is a persistent API key from **System → API Keys** (`Authorization: Bearer <API_KEY>`). An API key does not require an Automation License.
 
 ```
 ┌─────────────────────────────────────────────────────────┐
