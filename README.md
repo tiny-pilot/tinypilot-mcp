@@ -1,5 +1,7 @@
 # tinypilot-mcp
 
+<!-- mcp-name: io.github.tiny-pilot/tinypilot-mcp -->
+
 MCP server for the [TinyPilot REST API](https://tinypilotkvm.com/pages/tinypilot-rest-api). It runs on your computer and connects to your TinyPilot devices.
 
 ## Requirements

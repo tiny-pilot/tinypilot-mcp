@@ -1,0 +1,30 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.tiny-pilot/tinypilot-mcp",
+  "title": "TinyPilot",
+  "description": "MCP server for a TinyPilot Voyager running TinyPilot Pro 3.5.0 or later.",
+  "repository": {
+    "url": "https://github.com/tiny-pilot/tinypilot-mcp",
+    "source": "github"
+  },
+  "version": "1.0.1",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "tinypilot-mcp",
+      "version": "1.0.1",
+      "transport": {
+        "type": "stdio"
+      },
+      "environmentVariables": [
+        {
+          "name": "TINYPILOT_DEVICES",
+          "description": "Absolute path to devices.json. That file holds each Voyager URL and API key.",
+          "isRequired": true,
+          "format": "string",
+          "isSecret": false
+        }
+      ]
+    }
+  ]
+}
