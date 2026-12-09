@@ -32,5 +32,5 @@ def invalid_api_key(device_id: str) -> str:
     return (
         f"API key rejected for device '{device_id}'. "
         "Check api_key in devices.json, or create/revoke keys under "
-        "System → API Keys (TinyPilot Pro 3.5.0+)."
+        "System → API Keys (TinyPilot Voyager running 3.5.0 or later)."
     )
